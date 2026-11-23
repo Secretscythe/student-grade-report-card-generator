@@ -1076,31 +1076,92 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    # 3 Aligned Top Navigation Buttons (Subjects & Grades | Official Report Card | Sign Out)
-    nav_col1, nav_col2, nav_col3 = st.columns([2.2, 2.2, 1.2])
-    with nav_col1:
-        if st.button(
-            "📝 Subjects & Grades",
-            type="primary" if st.session_state.active_page == "marks" else "secondary",
-            use_container_width=True,
-        ):
-            st.session_state.active_page = "marks"
-            st.rerun()
-    with nav_col2:
-        if st.button(
-            "🎓 Transcript",
-            type="primary" if st.session_state.active_page == "report" else "secondary",
-            use_container_width=True,
-        ):
-            st.session_state.active_page = "report"
-            st.session_state.show_report = True
-            st.rerun()
-    with nav_col3:
-        if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
-            _logout_user()
-            st.rerun()
+    # Top Navigation Bar (Administrator gets separate Student Section & Teacher Section pages)
+    if is_admin:
+        nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.8, 1.8, 1.8, 1.2])
+        with nav_col1:
+            if st.button(
+                "🎓 Students: Grades",
+                type="primary" if st.session_state.active_page == "marks" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "marks"
+                st.rerun()
+        with nav_col2:
+            if st.button(
+                "📜 Students: Transcript",
+                type="primary" if st.session_state.active_page == "report" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "report"
+                st.session_state.show_report = True
+                st.rerun()
+        with nav_col3:
+            if st.button(
+                "👩‍🏫 Teachers Section",
+                type="primary" if st.session_state.active_page == "teachers" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "teachers"
+                st.rerun()
+        with nav_col4:
+            if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
+                _logout_user()
+                st.rerun()
+    else:
+        nav_col1, nav_col2, nav_col3 = st.columns([2.2, 2.2, 1.2])
+        with nav_col1:
+            if st.button(
+                "📝 Subjects & Grades",
+                type="primary" if st.session_state.active_page == "marks" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "marks"
+                st.rerun()
+        with nav_col2:
+            if st.button(
+                "🎓 Transcript",
+                type="primary" if st.session_state.active_page == "report" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "report"
+                st.session_state.show_report = True
+                st.rerun()
+        with nav_col3:
+            if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
+                _logout_user()
+                st.rerun()
 
-    # Teacher / Admin Student Selector
+    # =========================================================================
+    # ADMINISTRATOR ONLY — SEPARATE TEACHERS SECTION PAGE
+    # =========================================================================
+    if is_admin and st.session_state.active_page == "teachers":
+        with _card_container():
+            st.markdown("**👩‍🏫 Administrator — Teacher Grading Progress**")
+            st.markdown(
+                _render_teacher_progress_html(
+                    st.session_state.users,
+                    st.session_state.roster,
+                ),
+                unsafe_allow_html=True,
+            )
+            with st.expander("👥 Manage User Accounts"):
+                del_target = st.selectbox(
+                    "Remove User Account",
+                    options=[u for u in st.session_state.users if u != current_user.username],
+                    key="admin_del_user_select",
+                )
+                if st.button("🗑️ Delete Account", use_container_width=True):
+                    ok, msg = delete_user_account(
+                        st.session_state.users, del_target, current_user.username
+                    )
+                    if ok:
+                        st.rerun()
+                    else:
+                        st.error(msg)
+        return
+
+    # Teacher / Admin Student Selector (Only shown on Student pages)
     if is_staff:
         with _card_container():
             if not roster_ids:
@@ -1137,31 +1198,6 @@ def main() -> None:
                 if st.button("📂 Load Student", use_container_width=True):
                     _load_student_from_roster(chosen_sid)
                     st.rerun()
-
-        if is_admin:
-            with _card_container():
-                st.markdown("**🛡️ Administrator — Teacher Grading Progress**")
-                st.markdown(
-                    _render_teacher_progress_html(
-                        st.session_state.users,
-                        st.session_state.roster,
-                    ),
-                    unsafe_allow_html=True,
-                )
-                with st.expander("👥 Manage User Accounts"):
-                    del_target = st.selectbox(
-                        "Remove User Account",
-                        options=[u for u in st.session_state.users if u != current_user.username],
-                        key="admin_del_user_select",
-                    )
-                    if st.button("🗑️ Delete Account", use_container_width=True):
-                        ok, msg = delete_user_account(
-                            st.session_state.users, del_target, current_user.username
-                        )
-                        if ok:
-                            st.rerun()
-                        else:
-                            st.error(msg)
 
     # Identify lowest-percentage subject for "Remove Lowest Grade"
     lowest_row = None
