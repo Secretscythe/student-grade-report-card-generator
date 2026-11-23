@@ -46,6 +46,7 @@ ELECTIVE_OPTIONS: tuple[str, ...] = (
     "Business Studies",
 )
 ALL_SUBJECT_OPTIONS: tuple[str, ...] = (*CORE_SUBJECTS, *ELECTIVE_OPTIONS)
+GRADE_LEVEL_OPTIONS: tuple[str, ...] = ("Grade 9", "Grade 10", "Grade 11", "Grade 12")
 
 
 def get_student_subject_names(
@@ -231,7 +232,7 @@ def get_default_users() -> dict[str, UserAccount]:
             full_name="Prof. Sarah Jenkins",
             role=ROLE_TEACHER,
             student_id="10020261",
-            grade_level="Senior Faculty",
+            grade_level="Grade 11",
             fixed_salt="11223344556677889900aabbccddeeff",
             teaching_subject="Math",
         ),
@@ -241,7 +242,7 @@ def get_default_users() -> dict[str, UserAccount]:
             full_name="Mr. David Kim",
             role=ROLE_TEACHER,
             student_id="10020262",
-            grade_level="Faculty",
+            grade_level="Grade 11",
             fixed_salt="22334455667788990011aabbccddeeff",
             teaching_subject="Science",
         ),
@@ -251,7 +252,7 @@ def get_default_users() -> dict[str, UserAccount]:
             full_name="Ms. Elena Rostova",
             role=ROLE_TEACHER,
             student_id="10020263",
-            grade_level="Faculty",
+            grade_level="Grade 12",
             fixed_salt="33445566778899001122aabbccddeeff",
             teaching_subject="English",
         ),
@@ -305,6 +306,24 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "subjects": generate_random_demo_assignments(6, ("Robotics", "Music")),
         },
     }
+
+
+def teacher_can_access_student(
+    teacher: UserAccount,
+    student_record: dict[str, object],
+) -> bool:
+    """Return True if student is in the teacher's school, grade level, and course/subject."""
+    s_school = str(student_record.get("school_name", DEFAULT_SCHOOL)).strip().lower()
+    if s_school != teacher.school_name.strip().lower():
+        return False
+    s_grade = str(student_record.get("grade_level", "")).strip().lower()
+    if s_grade != teacher.grade_level.strip().lower():
+        return False
+    t_subj = teacher.teaching_subject.strip().lower()
+    for subj_row in student_record.get("subjects", []):  # type: ignore[union-attr]
+        if str(subj_row.get("name", "")).strip().lower() == t_subj:
+            return True
+    return False
 
 
 def authenticate_user(

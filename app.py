@@ -19,6 +19,7 @@ from auth import (
     DEFAULT_SCHOOL,
     DEMO_STUDENT_USERNAMES,
     ELECTIVE_OPTIONS,
+    GRADE_LEVEL_OPTIONS,
     ROLE_ADMIN,
     ROLE_STUDENT,
     ROLE_TEACHER,
@@ -37,6 +38,7 @@ from auth import (
     register_user,
     reset_user_password,
     send_resend_recovery_email,
+    teacher_can_access_student,
 )
 from grading import (
     SCALE_PLUS_MINUS,
@@ -70,7 +72,7 @@ CUSTOM_CSS = """
 
   .block-container {
     max-width: 860px !important;
-    padding-top: 1.5rem !important;
+    padding-top: 3.75rem !important;
     padding-bottom: 3rem !important;
   }
 
@@ -505,7 +507,6 @@ def _render_teacher_progress_html(
 
     rows_html = []
     for t in teachers:
-        t_school = t.school_name.strip().lower()
         t_subj = t.teaching_subject.strip().lower()
         enrolled = 0
         graded = 0
@@ -513,8 +514,7 @@ def _render_teacher_progress_html(
         scores: list[float] = []
 
         for srec in roster.values():
-            s_school = str(srec.get("school_name", DEFAULT_SCHOOL)).strip().lower()
-            if s_school != t_school:
+            if not teacher_can_access_student(t, srec):
                 continue
             for subj_row in srec.get("subjects", []):  # type: ignore[union-attr]
                 if str(subj_row.get("name", "")).strip().lower() == t_subj:
@@ -536,7 +536,7 @@ def _render_teacher_progress_html(
         rows_html.append(
             f"<tr>"
             f"<td><strong>{html.escape(t.full_name)}</strong> <span style='color:#64748b;'>(@{html.escape(t.username)})</span></td>"
-            f"<td><strong>{html.escape(t.teaching_subject)}</strong></td>"
+            f"<td><strong>{html.escape(t.grade_level)} &bull; {html.escape(t.teaching_subject)}</strong></td>"
             f"<td>{html.escape(t.school_name)}</td>"
             f"<td class='rc-center'><strong>{graded} / {enrolled}</strong></td>"
             f"<td class='rc-num'>{total_assigns}</td>"
@@ -682,7 +682,7 @@ def _render_report_card_html(summary: ReportCardSummary, today_str: str) -> str:
 
     return (
         f"<div class='simple-header'>"
-        f"<p class='simple-title'>🎓 {html.escape(summary.school_name)} — Report Card</p>"
+        f"<p class='simple-title'>🎓 {html.escape(summary.school_name)} — Transcript</p>"
         f"<p class='simple-meta'>"
         f"Student: <strong>{html.escape(summary.student_name)}</strong> &bull; "
         f"ID: <strong>{html.escape(summary.student_id)}</strong> &bull; "
@@ -913,23 +913,33 @@ def _render_login_portal() -> None:
                     key="reg_school_name_input",
                 )
 
-            reg_grade_level = "Faculty" if reg_role == ROLE_TEACHER else "Administrator"
+            reg_grade_level = "Administrator"
             reg_elective_1 = ELECTIVE_OPTIONS[0]
             reg_elective_2 = ELECTIVE_OPTIONS[1]
             reg_teaching_subject = "Math"
 
             if reg_role == ROLE_TEACHER:
-                st.caption("👩‍🏫 Select the single subject you teach and grade:")
-                reg_teaching_subject = st.selectbox(
-                    "Which Subject Do You Teach?",
-                    options=list(ALL_SUBJECT_OPTIONS),
-                    index=2,
-                    key="reg_teaching_subject_select",
-                )
+                st.caption("👩‍🏫 Select the Grade Level and Course/Subject you teach:")
+                tcol1, tcol2 = st.columns(2)
+                with tcol1:
+                    reg_grade_level = st.selectbox(
+                        "Grade Level You Teach",
+                        options=list(GRADE_LEVEL_OPTIONS),
+                        index=2,
+                        key="reg_teacher_grade_select",
+                    )
+                with tcol2:
+                    reg_teaching_subject = st.selectbox(
+                        "Course / Subject You Teach",
+                        options=list(ALL_SUBJECT_OPTIONS),
+                        index=2,
+                        key="reg_teaching_subject_select",
+                    )
             elif reg_role == ROLE_STUDENT:
-                reg_grade_level = st.text_input(
+                reg_grade_level = st.selectbox(
                     "Grade Level",
-                    value="Grade 11",
+                    options=list(GRADE_LEVEL_OPTIONS),
+                    index=2,
                     key="reg_grade_level_input",
                 )
                 st.caption("Core Subjects: History, Science, Math, English (8-digit ID assigned automatically)")
@@ -1017,19 +1027,17 @@ def main() -> None:
     curve_bonus = float(policy.get("grade_curve_bonus", 0.0))
 
     # Active Student Resolution for Teacher/Admin
+    roster_ids: list[str] = []
     if is_staff:
         if is_admin:
             roster_ids = list(st.session_state.roster.keys())
         else:
-            teacher_school = current_user.school_name.strip().lower()
             roster_ids = [
                 sid
                 for sid, srec in st.session_state.roster.items()
-                if str(srec.get("school_name", DEFAULT_SCHOOL)).strip().lower() == teacher_school
+                if teacher_can_access_student(current_user, srec)
             ]
-        if not roster_ids:
-            roster_ids = list(st.session_state.roster.keys())
-        if st.session_state.active_student_id not in roster_ids:
+        if roster_ids and st.session_state.active_student_id not in roster_ids:
             _load_student_from_roster(roster_ids[0])
 
     active_rec = st.session_state.roster.get(st.session_state.active_student_id, {})
@@ -1056,26 +1064,20 @@ def main() -> None:
     )
     custom_advisor_remark = str(active_rec.get("custom_remarks", ""))
 
-    # Simple Top User Bar with Inline Sign Out Button
-    top_c1, top_c2 = st.columns([4.5, 1.2])
-    with top_c1:
-        st.markdown(
-            f"<div class='simple-header'>"
-            f"<p class='simple-title'>🎓 {html.escape(student_name)}</p>"
-            f"<p class='simple-meta'>"
-            f"Role: <strong>{html.escape(current_user.role)}</strong> &bull; "
-            f"ID: <strong>{html.escape(student_id)}</strong> &bull; "
-            f"{html.escape(grade_level)} &bull; {html.escape(school_name)}"
-            f"</p></div>",
-            unsafe_allow_html=True,
-        )
-    with top_c2:
-        if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
-            _logout_user()
-            st.rerun()
+    # Full-Width Clean Top Header Card
+    st.markdown(
+        f"<div class='simple-header'>"
+        f"<p class='simple-title'>🎓 {html.escape(student_name)}</p>"
+        f"<p class='simple-meta'>"
+        f"Role: <strong>{html.escape(current_user.role)}</strong> &bull; "
+        f"ID: <strong>{html.escape(student_id)}</strong> &bull; "
+        f"{html.escape(grade_level)} &bull; {html.escape(school_name)}"
+        f"</p></div>",
+        unsafe_allow_html=True,
+    )
 
-    # 2 Simple Top Navigation Buttons
-    nav_col1, nav_col2 = st.columns(2)
+    # 3 Aligned Top Navigation Buttons (Subjects & Grades | Official Report Card | Sign Out)
+    nav_col1, nav_col2, nav_col3 = st.columns([2.2, 2.2, 1.2])
     with nav_col1:
         if st.button(
             "📝 Subjects & Grades",
@@ -1086,17 +1088,27 @@ def main() -> None:
             st.rerun()
     with nav_col2:
         if st.button(
-            "🎓 Official Report Card",
+            "🎓 Transcript",
             type="primary" if st.session_state.active_page == "report" else "secondary",
             use_container_width=True,
         ):
             st.session_state.active_page = "report"
             st.session_state.show_report = True
             st.rerun()
+    with nav_col3:
+        if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
+            _logout_user()
+            st.rerun()
 
     # Teacher / Admin Student Selector
     if is_staff:
         with _card_container():
+            if not roster_ids:
+                st.warning(
+                    f"📋 No students at {current_user.school_name} are currently enrolled in "
+                    f"**{current_user.grade_level} • {current_user.teaching_subject}**."
+                )
+                return
             r_labels = [
                 f"{sid} — {st.session_state.roster[sid]['student_name']} ({st.session_state.roster[sid]['grade_level']})"
                 for sid in roster_ids
@@ -1108,8 +1120,13 @@ def main() -> None:
             )
             scol1, scol2 = st.columns([3.5, 1.5])
             with scol1:
+                selector_title = (
+                    "Select Student (All Schools & Grades)"
+                    if is_admin
+                    else f"Select Student ({current_user.grade_level} • {current_user.teaching_subject})"
+                )
                 chosen_label = st.selectbox(
-                    "Select Student",
+                    selector_title,
                     options=r_labels,
                     index=curr_idx,
                     key="teacher_roster_select",
