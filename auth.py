@@ -12,9 +12,10 @@ import random
 import secrets
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 
 _DEFAULT_RESEND_B64 = "cmVfUEY5bmVFaHlfUFJrMXVCQzUyU01rdWJCYW5VeW9hcDZ0"
+DEFAULT_STORE_PATH = "/tmp/student_grade_portal_store.json"
 
 
 def get_configured_resend_api_key(explicit_key: str = "") -> str:
@@ -156,7 +157,13 @@ def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
 def verify_password(password: str, salt: str, expected_hash: str) -> bool:
     """Verify a plaintext password against a stored PBKDF2 salt and hash."""
     _, computed_hash = hash_password(password, salt=salt)
-    return hmac.compare_digest(computed_hash, expected_hash)
+    if hmac.compare_digest(computed_hash, expected_hash):
+        return True
+    stripped = password.strip()
+    if stripped and stripped != password:
+        _, stripped_hash = hash_password(stripped, salt=salt)
+        return hmac.compare_digest(stripped_hash, expected_hash)
+    return False
 
 
 def _make_user(
@@ -281,6 +288,7 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "electives": ["Computer Science", "Art & Design"],
             "is_demo": True,
             "custom_remarks": "",
+            "attendance": {"present": 44, "absent": 1, "tardy": 0},
             "subjects": generate_random_demo_assignments(6, ("Computer Science", "Art & Design")),
         },
         "20260209": {
@@ -292,6 +300,7 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "electives": ["Economics", "Spanish"],
             "is_demo": True,
             "custom_remarks": "",
+            "attendance": {"present": 45, "absent": 0, "tardy": 1},
             "subjects": generate_random_demo_assignments(6, ("Economics", "Spanish")),
         },
         "20260315": {
@@ -303,6 +312,7 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "electives": ["Robotics", "Music"],
             "is_demo": True,
             "custom_remarks": "Scheduled for weekly Mathematics tutoring session.",
+            "attendance": {"present": 41, "absent": 3, "tardy": 2},
             "subjects": generate_random_demo_assignments(6, ("Robotics", "Music")),
         },
     }
@@ -326,20 +336,149 @@ def teacher_can_access_student(
     return False
 
 
+def _resolve_store_path(store_path: str | None = None) -> str:
+    """Resolve the file path used to persist registered accounts and student records."""
+    if store_path:
+        return store_path
+    return os.environ.get("PORTAL_STORE_PATH", DEFAULT_STORE_PATH)
+
+
+def save_persistent_portal_data(
+    users: dict[str, UserAccount],
+    roster: dict[str, dict[str, object]] | None = None,
+    *,
+    store_path: str | None = None,
+) -> None:
+    """Persist user accounts and student roster to disk so accounts survive page reloads and logouts."""
+    path = _resolve_store_path(store_path)
+    existing_roster: dict[str, dict[str, object]] = {}
+    if roster is None and os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                prev = json.load(f)
+                if isinstance(prev, dict) and isinstance(prev.get("roster"), dict):
+                    existing_roster = prev["roster"]
+        except Exception:  # noqa: BLE001
+            existing_roster = {}
+
+    serialized_users = {
+        uname: {
+            **asdict(acct),
+            "electives": list(acct.electives),
+        }
+        for uname, acct in users.items()
+    }
+    payload = {
+        "users": serialized_users,
+        "roster": roster if roster is not None else existing_roster,
+    }
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def load_persistent_portal_data(
+    *,
+    store_path: str | None = None,
+) -> tuple[dict[str, UserAccount], dict[str, dict[str, object]]]:
+    """Load default accounts/roster merged with any accounts and records persisted on disk."""
+    users = get_default_users()
+    roster = get_default_student_roster()
+    path = _resolve_store_path(store_path)
+    if not os.path.exists(path):
+        return (users, roster)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if not isinstance(raw, dict):
+            return (users, roster)
+        raw_users = raw.get("users")
+        if isinstance(raw_users, dict) and raw_users:
+            loaded_users: dict[str, UserAccount] = {}
+            for uname, udict in raw_users.items():
+                if not isinstance(udict, dict):
+                    continue
+                raw_elec = udict.get("electives", ["Computer Science", "Art & Design"])
+                e_tuple = (
+                    (str(raw_elec[0]), str(raw_elec[1]))
+                    if isinstance(raw_elec, (list, tuple)) and len(raw_elec) >= 2
+                    else ("Computer Science", "Art & Design")
+                )
+                acct = UserAccount(
+                    username=str(udict.get("username", uname)).strip().lower(),
+                    full_name=str(udict.get("full_name", "")),
+                    role=str(udict.get("role", ROLE_STUDENT)),
+                    student_id=str(udict.get("student_id", "")),
+                    grade_level=str(udict.get("grade_level", "Grade 11")),
+                    password_salt=str(udict.get("password_salt", "")),
+                    password_hash=str(udict.get("password_hash", "")),
+                    school_name=str(udict.get("school_name", DEFAULT_SCHOOL)),
+                    electives=e_tuple,
+                    email=str(udict.get("email", "")),
+                    teaching_subject=str(udict.get("teaching_subject", "Math")),
+                )
+                loaded_users[acct.username] = acct
+            if loaded_users:
+                for k, v in loaded_users.items():
+                    users[k] = v
+        raw_roster = raw.get("roster")
+        if isinstance(raw_roster, dict) and raw_roster:
+            for sid, srec in raw_roster.items():
+                if isinstance(srec, dict):
+                    roster[str(sid)] = srec
+    except Exception:  # noqa: BLE001
+        pass
+    return (users, roster)
+
+
+def _find_matching_accounts(
+    users: dict[str, UserAccount],
+    identifier: str,
+) -> list[UserAccount]:
+    """Find candidate accounts matching username, email, full name, or student ID."""
+    key = identifier.strip().lower()
+    if not key:
+        return []
+    candidates: list[UserAccount] = []
+    seen: set[str] = set()
+    if key in users:
+        candidates.append(users[key])
+        seen.add(key)
+    for acct in users.values():
+        if acct.username in seen:
+            continue
+        if (
+            acct.username.strip().lower() == key
+            or acct.email.strip().lower() == key
+            or acct.full_name.strip().lower() == key
+            or acct.student_id.strip().lower() == key
+        ):
+            candidates.append(acct)
+            seen.add(acct.username)
+    return candidates
+
+
 def authenticate_user(
     users: dict[str, UserAccount],
     username: str,
     password: str,
 ) -> UserAccount | None:
-    """Validate credentials and return the matching UserAccount if valid."""
+    """Validate credentials (by username, email, full name, or ID) and return UserAccount."""
     key = username.strip().lower()
     if not key or not password:
         return None
-    account = users.get(key)
-    if account is None:
-        return None
-    if verify_password(password, account.password_salt, account.password_hash):
-        return account
+    candidates = _find_matching_accounts(users, key)
+    if not candidates:
+        persisted_users, _ = load_persistent_portal_data()
+        for k, v in persisted_users.items():
+            if k not in users:
+                users[k] = v
+        candidates = _find_matching_accounts(users, key)
+    for account in candidates:
+        if verify_password(password, account.password_salt, account.password_hash):
+            return account
     return None
 
 
@@ -363,6 +502,7 @@ def register_user(
     """
     clean_user = username.strip().lower()
     clean_name = full_name.strip()
+    clean_pwd = password.strip() if password.strip() else password
     existing_ids = {u.student_id for u in users.values()}
     clean_id = student_id.strip() or generate_student_id(existing_ids)
     clean_grade = grade_level.strip() or "Grade 11"
@@ -378,13 +518,13 @@ def register_user(
         return (None, f"Username '{clean_user}' is already registered.")
     if not clean_name:
         return (None, "Full name cannot be empty.")
-    if len(password) < 6:
+    if len(clean_pwd) < 6:
         return (None, "Password must be at least 6 characters long.")
     if clean_email and "@" not in clean_email:
         return (None, "Please enter a valid email address.")
 
     normalized_role = role if role in VALID_ROLES else ROLE_STUDENT
-    salt, pwd_hash = hash_password(password)
+    salt, pwd_hash = hash_password(clean_pwd)
     new_account = UserAccount(
         username=clean_user,
         full_name=clean_name,
@@ -399,6 +539,7 @@ def register_user(
         teaching_subject=clean_subj,
     )
     users[clean_user] = new_account
+    save_persistent_portal_data(users)
     return (new_account, None)
 
 
@@ -414,6 +555,7 @@ def delete_user_account(
     if key not in users:
         return (False, f"User '{target_username}' not found.")
     del users[key]
+    save_persistent_portal_data(users)
     return (True, f"Removed account '{key}'.")
 
 
@@ -421,16 +563,9 @@ def find_user_by_username_or_email(
     users: dict[str, UserAccount],
     identifier: str,
 ) -> UserAccount | None:
-    """Find a user account by username or recovery email address."""
-    query = identifier.strip().lower()
-    if not query:
-        return None
-    if query in users:
-        return users[query]
-    for acct in users.values():
-        if acct.email.strip().lower() == query:
-            return acct
-    return None
+    """Find a user account by username, email address, full name, or student ID."""
+    matches = _find_matching_accounts(users, identifier)
+    return matches[0] if matches else None
 
 
 def generate_recovery_code() -> str:
@@ -447,14 +582,16 @@ def reset_user_password(
     key = username.strip().lower()
     if key not in users:
         return (False, "Account not found.")
-    if len(new_password) < 6:
+    clean_pwd = new_password.strip() if new_password.strip() else new_password
+    if len(clean_pwd) < 6:
         return (False, "New password must be at least 6 characters long.")
-    salt, pwd_hash = hash_password(new_password)
+    salt, pwd_hash = hash_password(clean_pwd)
     users[key] = replace(
         users[key],
         password_salt=salt,
         password_hash=pwd_hash,
     )
+    save_persistent_portal_data(users)
     return (True, "Password has been successfully reset! You can now sign in.")
 
 
@@ -518,6 +655,56 @@ def send_resend_recovery_email(
         with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
             if 200 <= resp.status < 300:
                 return (True, f"Recovery code sent to {clean_to} via Resend!")
+            return (False, f"Resend returned status {resp.status}.")
+    except urllib.error.HTTPError as exc:
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")
+        except Exception:  # noqa: BLE001
+            err_body = str(exc)
+        return (False, f"Resend API error ({exc.code}): {err_body}")
+    except Exception as exc:  # noqa: BLE001
+        return (False, f"Could not reach Resend API: {exc}")
+
+
+def send_resend_transcript_email(
+    *,
+    api_key: str,
+    to_email: str,
+    student_name: str,
+    transcript_html: str,
+    from_email: str = "Academic Portal <onboarding@resend.dev>",
+) -> tuple[bool, str]:
+    """Send the student's formatted HTML Transcript via the Resend REST API."""
+    clean_key = api_key.strip()
+    clean_to = to_email.strip()
+    if not clean_key:
+        return (False, "Resend API key is required.")
+    if not clean_to or "@" not in clean_to:
+        return (False, "Please enter a valid recipient email address.")
+
+    payload = json.dumps(
+        {
+            "from": from_email,
+            "to": [clean_to],
+            "subject": f"Official Academic Transcript — {student_name}",
+            "html": transcript_html,
+        }
+    ).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {clean_key}",
+            "Content-Type": "application/json",
+            "User-Agent": "StudentReportCardPortal/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:  # noqa: S310
+            if 200 <= resp.status < 300:
+                return (True, f"Official Transcript emailed to {clean_to} via Resend!")
             return (False, f"Resend returned status {resp.status}.")
     except urllib.error.HTTPError as exc:
         try:

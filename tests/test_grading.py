@@ -12,10 +12,12 @@ from auth import (
     delete_user_account,
     find_user_by_username_or_email,
     generate_recovery_code,
+    get_default_student_roster,
     get_default_users,
     hash_password,
     register_user,
     reset_user_password,
+    save_persistent_portal_data,
     send_resend_recovery_email,
     verify_password,
 )
@@ -183,6 +185,16 @@ class TestGradingCalculations(unittest.TestCase):
         self.assertTrue(new_user.student_id.isdigit())
         self.assertEqual(new_user.school_name, "Oakridge International High School")
         self.assertIsNotNone(authenticate_user(users, "jordan", "securepassword"))
+        self.assertIsNotNone(authenticate_user(users, "jordan@westview.edu", "securepassword"))
+        self.assertIsNotNone(authenticate_user(users, "Jordan Taylor", "securepassword"))
+        self.assertIsNotNone(authenticate_user(users, "jordan", "  securepassword  "))
+
+        fresh_session_users = get_default_users()
+        self.assertNotIn("jordan", fresh_session_users)
+        reloaded_acct = authenticate_user(fresh_session_users, "jordan", "securepassword")
+        self.assertIsNotNone(reloaded_acct)
+        assert reloaded_acct is not None
+        self.assertEqual(reloaded_acct.full_name, "Jordan Taylor")
 
         # Admin account deletion protection
         ok_self, _ = delete_user_account(users, "admin", "admin")
@@ -200,9 +212,10 @@ class TestGradingCalculations(unittest.TestCase):
         self.assertIsNone(dup_user)
         self.assertIsNotNone(dup_err)
 
-        # Password hashing round-trip
+        # Password hashing round-trip (including accidental whitespace tolerance)
         salt, pwd_hash = hash_password("my_secret_123")
         self.assertTrue(verify_password("my_secret_123", salt, pwd_hash))
+        self.assertTrue(verify_password("  my_secret_123  ", salt, pwd_hash))
         self.assertFalse(verify_password("wrong_secret", salt, pwd_hash))
 
         # Email recovery lookup, 6-digit code generation, and password reset
@@ -222,6 +235,7 @@ class TestGradingCalculations(unittest.TestCase):
             code=code,
         )
         self.assertFalse(ok_no_key)
+        save_persistent_portal_data(get_default_users(), get_default_student_roster())
 
     def test_app_smoke_execution_with_mocked_streamlit(self) -> None:
         """Verify app.py imports and executes both login portal and authenticated views cleanly."""
