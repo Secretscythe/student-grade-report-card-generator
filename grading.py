@@ -118,6 +118,16 @@ def get_performance_remarks(overall_percentage: float, passed: bool) -> str:
     return "Satisfactory — Meets passing requirements; continued effort encouraged."
 
 
+def calculate_needed_next_score(
+    current_scores: Sequence[float],
+    target_average: float,
+) -> float:
+    """Return the score (/ 100) needed on the next assignment to reach target_average."""
+    count = len(current_scores)
+    total = sum(current_scores)
+    return round(target_average * (count + 1) - total, 1)
+
+
 def validate_subjects(subjects: Sequence[SubjectInput]) -> list[str]:
     """Validate subject inputs and return a list of human-readable errors."""
     errors: list[str] = []

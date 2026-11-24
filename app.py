@@ -35,9 +35,12 @@ from auth import (
     get_default_student_roster,
     get_default_users,
     get_student_subject_names,
+    load_persistent_portal_data,
     register_user,
     reset_user_password,
+    save_persistent_portal_data,
     send_resend_recovery_email,
+    send_resend_transcript_email,
     teacher_can_access_student,
 )
 from grading import (
@@ -45,6 +48,7 @@ from grading import (
     SCALE_STANDARD,
     ReportCardSummary,
     SubjectInput,
+    calculate_needed_next_score,
     calculate_report_card,
     export_report_card_csv,
     export_report_card_html,
@@ -316,11 +320,20 @@ def _card_container() -> Any:
 
 
 def _init_state() -> None:
-    """Initialize Streamlit session state variables."""
+    """Initialize Streamlit session state variables and sync persisted accounts."""
+    persisted_users, persisted_roster = load_persistent_portal_data()
     if "users" not in st.session_state:
-        st.session_state.users = get_default_users()
+        st.session_state.users = persisted_users
+    else:
+        for uname, acct in persisted_users.items():
+            if uname not in st.session_state.users:
+                st.session_state.users[uname] = acct
     if "roster" not in st.session_state:
-        st.session_state.roster = get_default_student_roster()
+        st.session_state.roster = persisted_roster
+    else:
+        for sid, srec in persisted_roster.items():
+            if sid not in st.session_state.roster:
+                st.session_state.roster[sid] = srec
     if "active_student_id" not in st.session_state:
         st.session_state.active_student_id = "20260104"
     if "school_policy" not in st.session_state:
@@ -388,8 +401,10 @@ def _login_as(account: UserAccount) -> None:
 
 
 def _logout_user() -> None:
-    """Clear the active authenticated user session."""
+    """Clear the active authenticated user session and return to Sign In tab."""
+    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
     st.session_state.current_user = None
+    st.session_state.auth_tab = "login"
 
 
 def _add_subject_row(
@@ -662,9 +677,89 @@ def _render_subjects_table_html(
     )
 
 
-def _render_report_card_html(summary: ReportCardSummary, today_str: str) -> str:
+def _render_honor_roll_leaderboard_html(
+    roster: dict[str, dict[str, object]],
+    *,
+    passing_percentage: float,
+    scale: str,
+) -> str:
+    """Render the School Honor Roll Leaderboard & Tutoring Alerts table for the Administrator."""
+    entries: list[tuple[float, float, ReportCardSummary, list[str]]] = []
+    for sid, srec in roster.items():
+        raw_subjs = srec.get("subjects", [])
+        if not isinstance(raw_subjs, list) or not raw_subjs:
+            continue
+        s_inputs = [
+            SubjectInput(
+                name=str(r["name"]),
+                marks_obtained=float(r["marks"]),
+                max_marks=float(r.get("max_marks", 100.0)),
+                credits=float(r.get("credits", 1.0)),
+            )
+            for r in raw_subjs
+        ]
+        summary = calculate_report_card(
+            s_inputs,
+            student_name=str(srec.get("student_name", "Student")),
+            student_id=sid,
+            grade_level=str(srec.get("grade_level", "Grade 11")),
+            school_name=str(srec.get("school_name", DEFAULT_SCHOOL)),
+            passing_percentage=passing_percentage,
+            scale=scale,
+        )
+        failing = [s.name for s in summary.subjects if not s.passed]
+        entries.append((summary.gpa, summary.overall_percentage, summary, failing))
+
+    entries.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    rows_html = []
+    for rank, (_, _, sum_obj, failing) in enumerate(entries, start=1):
+        standing = get_honor_standing(sum_obj.gpa, sum_obj.passed)
+        g_bg, g_fg, _ = get_grade_tier_colors(sum_obj.overall_letter_grade)
+        alert_html = (
+            f"<span class='pill-fail'>⚠️ Tutoring: {html.escape(', '.join(failing))}</span>"
+            if failing
+            else f"<span class='pill-pass'>🏅 {html.escape(standing)}</span>"
+        )
+        rows_html.append(
+            f"<tr>"
+            f"<td class='rc-center'><strong>#{rank}</strong></td>"
+            f"<td><strong>{html.escape(sum_obj.student_name)}</strong> <span style='color:#64748b;'>({html.escape(sum_obj.student_id)})</span></td>"
+            f"<td>{html.escape(sum_obj.grade_level)}</td>"
+            f"<td class='rc-num'><strong>{sum_obj.gpa:.2f}</strong></td>"
+            f"<td class='rc-num'>{sum_obj.overall_percentage:.1f}%</td>"
+            f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(sum_obj.overall_letter_grade)}</span></td>"
+            f"<td class='rc-center'>{alert_html}</td>"
+            f"</tr>"
+        )
+    return (
+        "<table class='rc-table'>"
+        "<thead><tr>"
+        "<th class='rc-center'>Rank</th>"
+        "<th>Student</th>"
+        "<th>Grade</th>"
+        "<th class='rc-num'>GPA</th>"
+        "<th class='rc-num'>Average</th>"
+        "<th class='rc-center'>Letter</th>"
+        "<th class='rc-center'>Honor Standing / Alert</th>"
+        "</tr></thead>"
+        f"<tbody>{''.join(rows_html)}</tbody>"
+        "</table>"
+    )
+
+
+def _render_report_card_html(
+    summary: ReportCardSummary,
+    today_str: str,
+    attendance: dict[str, int] | None = None,
+) -> str:
     """Build a clean, simple report card HTML block."""
     status_color = "#166534" if summary.passed else "#991b1b"
+    att = attendance or {"present": 0, "absent": 0, "tardy": 0}
+    att_line = (
+        f" &bull; Attendance: <strong>{int(att.get('present', 0))} Present</strong>, "
+        f"<strong>{int(att.get('absent', 0))} Absent</strong>, "
+        f"<strong>{int(att.get('tardy', 0))} Tardy</strong>"
+    )
 
     rows = []
     for subj in summary.subjects:
@@ -687,6 +782,7 @@ def _render_report_card_html(summary: ReportCardSummary, today_str: str) -> str:
         f"Student: <strong>{html.escape(summary.student_name)}</strong> &bull; "
         f"ID: <strong>{html.escape(summary.student_id)}</strong> &bull; "
         f"{html.escape(summary.grade_level)} &bull; {html.escape(today_str)}"
+        f"{att_line}"
         f"</p>"
         f"</div>"
         f"<div class='kpi-grid'>"
@@ -755,8 +851,8 @@ def _render_login_portal() -> None:
     if st.session_state.auth_tab == "login":
         with _card_container():
             login_username = st.text_input(
-                "Username",
-                placeholder="e.g., alex, teacher, or admin",
+                "Username, Email, or Full Name",
+                placeholder="e.g., your username, email, or alex / teacher / admin",
                 key="login_username_input",
             )
             login_password = st.text_input(
@@ -985,8 +1081,10 @@ def _render_login_portal() -> None:
                             "electives": [reg_elective_1, reg_elective_2],
                             "is_demo": False,
                             "custom_remarks": "",
+                            "attendance": {"present": 44, "absent": 0, "tardy": 0},
                             "subjects": build_empty_student_subjects(reg_elective_1, reg_elective_2),
                         }
+                    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
                     _login_as(new_user)
                     st.rerun()
 
@@ -1163,6 +1261,16 @@ def main() -> None:
 
     # Teacher / Admin Student Selector (Only shown on Student pages)
     if is_staff:
+        if is_admin:
+            with st.expander("🏆 School Honor Roll Leaderboard & Tutoring Alerts", expanded=False):
+                st.markdown(
+                    _render_honor_roll_leaderboard_html(
+                        st.session_state.roster,
+                        passing_percentage=float(passing_percentage),
+                        scale=scale,
+                    ),
+                    unsafe_allow_html=True,
+                )
         with _card_container():
             if not roster_ids:
                 st.warning(
@@ -1277,6 +1385,7 @@ def main() -> None:
                             st.session_state.roster[target_sid]["subjects"] = [
                                 dict(r) for r in st.session_state.subjects
                             ]
+                            save_persistent_portal_data(st.session_state.users, st.session_state.roster)
                         st.rerun()
 
             st.markdown(
@@ -1289,6 +1398,111 @@ def main() -> None:
                 ),
                 unsafe_allow_html=True,
             )
+
+            # 1. Individual Assignment Breakdown View (Students & Teachers)
+            with st.expander("📋 Individual Assignment Breakdown"):
+                for s_row in st.session_state.subjects:
+                    s_name = str(s_row["name"])
+                    s_assigns = s_row.get("assignments")
+                    if isinstance(s_assigns, list) and s_assigns:
+                        items_txt = " • ".join(
+                            f"{a.get('title', 'Assignment')}: **{float(a['score']):g}/100**"
+                            for a in s_assigns
+                        )
+                        st.markdown(f"**{s_name}** ({float(s_row['marks']):.1f}% avg): {items_txt}")
+                        if is_teacher and s_name.strip().lower() == current_user.teaching_subject.strip().lower():
+                            if st.button(f"↩️ Remove Last {s_name} Assignment", key=f"pop_assign_{s_row['id']}"):
+                                s_assigns.pop()
+                                s_row["assignments"] = s_assigns
+                                s_row["marks"] = (
+                                    round(sum(float(a["score"]) for a in s_assigns) / len(s_assigns), 2)
+                                    if s_assigns
+                                    else 100.0
+                                )
+                                if target_sid in st.session_state.roster:
+                                    st.session_state.roster[target_sid]["subjects"] = [
+                                        dict(r) for r in st.session_state.subjects
+                                    ]
+                                st.rerun()
+                    else:
+                        st.markdown(f"**{s_name}**: Current Score **{float(s_row['marks']):g}/100** (No individual assignments logged)")
+
+            # 2. "What Grade Do I Need on My Next Assignment?" Target Calculator
+            with st.expander("🎯 What Score Do I Need on My Next Assignment?"):
+                calc_c1, calc_c2 = st.columns(2)
+                subj_options = [str(r["name"]) for r in st.session_state.subjects]
+                with calc_c1:
+                    goal_subj_name = st.selectbox(
+                        "Choose Subject",
+                        options=subj_options,
+                        key="goal_calc_subj",
+                    )
+                with calc_c2:
+                    goal_target_pct = st.number_input(
+                        "Target Subject Average (%)",
+                        min_value=50.0,
+                        max_value=100.0,
+                        value=90.0,
+                        step=1.0,
+                        key="goal_calc_target",
+                    )
+                matched_goal_row = next(
+                    (r for r in st.session_state.subjects if str(r["name"]) == goal_subj_name),
+                    None,
+                )
+                if matched_goal_row is not None:
+                    raw_assigns = matched_goal_row.get("assignments")
+                    curr_scores = (
+                        [float(a["score"]) for a in raw_assigns]
+                        if isinstance(raw_assigns, list) and raw_assigns
+                        else [float(matched_goal_row["marks"])]
+                    )
+                    needed_score = calculate_needed_next_score(curr_scores, float(goal_target_pct))
+                    if needed_score <= 0:
+                        st.caption(f"✅ You already have enough points to stay at **{goal_target_pct:g}%** even with **0 / 100** on the next assignment!")
+                    elif needed_score <= 100:
+                        st.caption(f"🎯 You need **{needed_score:.1f} / 100** on your next **{goal_subj_name}** assignment to reach a **{goal_target_pct:g}%** average.")
+                    else:
+                        st.caption(f"⚠️ You would need **{needed_score:.1f} / 100** on a single assignment — it will take multiple high-scoring assignments to reach **{goal_target_pct:g}%**.")
+
+            # 3. Teacher Attendance / Absences Editor
+            if is_teacher:
+                with st.expander("📅 Update Student Attendance (Days Present / Absent / Tardy)"):
+                    att_rec = dict(student_rec.get("attendance") or {"present": 44, "absent": 0, "tardy": 0})  # type: ignore[arg-type]
+                    at_c1, at_c2, at_c3 = st.columns(3)
+                    with at_c1:
+                        att_present = st.number_input(
+                            "Days Present",
+                            min_value=0,
+                            max_value=200,
+                            value=int(att_rec.get("present", 44)),
+                            step=1,
+                            key="att_present_input",
+                        )
+                    with at_c2:
+                        att_absent = st.number_input(
+                            "Days Absent",
+                            min_value=0,
+                            max_value=200,
+                            value=int(att_rec.get("absent", 0)),
+                            step=1,
+                            key="att_absent_input",
+                        )
+                    with at_c3:
+                        att_tardy = st.number_input(
+                            "Days Tardy",
+                            min_value=0,
+                            max_value=200,
+                            value=int(att_rec.get("tardy", 0)),
+                            step=1,
+                            key="att_tardy_input",
+                        )
+                    if target_sid in st.session_state.roster:
+                        st.session_state.roster[target_sid]["attendance"] = {
+                            "present": int(att_present),
+                            "absent": int(att_absent),
+                            "tardy": int(att_tardy),
+                        }
 
             if lowest_row is not None:
                 low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
@@ -1381,8 +1595,12 @@ def main() -> None:
             )
 
         today_str = date.today().strftime("%B %d, %Y")
+        att_summary = dict(student_rec.get("attendance") or {"present": 44, "absent": 0, "tardy": 0})  # type: ignore[arg-type]
         with _card_container():
-            st.markdown(_render_report_card_html(summary, today_str), unsafe_allow_html=True)
+            st.markdown(
+                _render_report_card_html(summary, today_str, attendance=att_summary),
+                unsafe_allow_html=True,
+            )
 
             st.write("")
             dl_col1, dl_col2 = st.columns(2)
@@ -1392,12 +1610,13 @@ def main() -> None:
                 .lower()
                 or "student"
             )
+            full_transcript_html = export_report_card_html(summary, today_str)
             with dl_col1:
-                html_bytes = export_report_card_html(summary, today_str).encode("utf-8")
+                html_bytes = full_transcript_html.encode("utf-8")
                 st.download_button(
-                    label="🖨️ Download Report Card (.html)",
+                    label="🖨️ Download Transcript (.html)",
                     data=html_bytes,
-                    file_name=f"report_card_{safe_slug}.html",
+                    file_name=f"transcript_{safe_slug}.html",
                     mime="text/html",
                     use_container_width=True,
                 )
@@ -1406,10 +1625,41 @@ def main() -> None:
                 st.download_button(
                     label="📥 Download CSV (.csv)",
                     data=csv_bytes,
-                    file_name=f"report_card_{safe_slug}.csv",
+                    file_name=f"transcript_{safe_slug}.csv",
                     mime="text/csv",
                     use_container_width=True,
                 )
+
+            # Email Transcript via Resend
+            with st.expander("📧 Email Official Transcript via Resend"):
+                dest_transcript_email = st.text_input(
+                    "Recipient Email Address",
+                    value=current_user.email,
+                    placeholder="Enter email address to receive transcript",
+                    key="email_transcript_to_input",
+                )
+                if st.button("📨 Send Transcript to Email", type="primary", use_container_width=True):
+                    secret_resend_key = ""
+                    try:
+                        secrets_obj = getattr(st, "secrets", None)
+                        if secrets_obj and "RESEND_API_KEY" in secrets_obj:
+                            secret_resend_key = str(secrets_obj["RESEND_API_KEY"])
+                    except Exception:  # noqa: BLE001
+                        secret_resend_key = ""
+                    active_key = get_configured_resend_api_key(secret_resend_key)
+                    ok_em, em_msg = send_resend_transcript_email(
+                        api_key=active_key,
+                        to_email=dest_transcript_email,
+                        student_name=summary.student_name,
+                        transcript_html=full_transcript_html,
+                    )
+                    if ok_em:
+                        st.markdown(
+                            f"<div class='info-strip'>✅ {html.escape(em_msg)}</div>",
+                            unsafe_allow_html=True,
+                        )
+                    else:
+                        st.warning(em_msg)
 
 
 if __name__ == "__main__":
