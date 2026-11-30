@@ -334,6 +334,11 @@ def _init_state() -> None:
         for sid, srec in persisted_roster.items():
             if sid not in st.session_state.roster:
                 st.session_state.roster[sid] = srec
+    for srec in st.session_state.roster.values():
+        if srec.get("is_demo") is False:
+            for subj_row in srec.get("subjects", []) or []:  # type: ignore[union-attr]
+                if "graded" not in subj_row and not subj_row.get("assignments"):
+                    subj_row["graded"] = False
     if "active_student_id" not in st.session_state:
         st.session_state.active_student_id = "20260104"
     if "school_policy" not in st.session_state:
@@ -380,18 +385,6 @@ def _login_as(account: UserAccount) -> None:
     """Set the active authenticated user session and load matching student record."""
     st.session_state.current_user = account
     if account.role == ROLE_STUDENT and account.student_id in st.session_state.roster:
-        if account.username in DEMO_STUDENT_USERNAMES:
-            rec_electives = st.session_state.roster[account.student_id].get(
-                "electives", list(account.electives)
-            )
-            e_pair = (
-                (str(rec_electives[0]), str(rec_electives[1]))
-                if isinstance(rec_electives, (list, tuple)) and len(rec_electives) >= 2
-                else account.electives
-            )
-            st.session_state.roster[account.student_id]["subjects"] = (
-                generate_random_demo_assignments(6, e_pair)
-            )
         _load_student_from_roster(account.student_id)
     else:
         _load_student_from_roster(st.session_state.active_student_id)
@@ -538,7 +531,7 @@ def _render_teacher_progress_html(
                     a_count = len(assigns) if isinstance(assigns, list) else 0
                     total_assigns += a_count
                     mark_val = float(subj_row.get("marks", 0.0))
-                    if a_count > 0 or mark_val > 0:
+                    if not _is_ungraded(subj_row):
                         graded += 1
                         scores.append(mark_val)
                     break
@@ -574,6 +567,14 @@ def _render_teacher_progress_html(
         f"<tbody>{''.join(rows_html)}</tbody>"
         "</table>"
     )
+
+
+def _is_ungraded(row: dict[str, object]) -> bool:
+    """Return True if no grade data has been entered yet for this subject row."""
+    assigns = row.get("assignments")
+    if isinstance(assigns, list) and assigns:
+        return False
+    return row.get("graded") is False
 
 
 def _render_user_profile_html(user: UserAccount) -> str:
@@ -612,6 +613,23 @@ def _render_subjects_table_html(
             highlight_subject is not None
             and subj_name.strip().lower() == highlight_subject.strip().lower()
         )
+
+        if _is_ungraded(row):
+            owner_tag_u = (
+                " <span class='role-badge-instructor' style='margin-left:6px;'>Your Subject</span>"
+                if is_teacher_subj
+                else ""
+            )
+            row_style_u = " style='background:#eff6ff;'" if is_teacher_subj else ""
+            rows_html.append(
+                f"<tr{row_style_u}>"
+                f"<td><strong>{html.escape(subj_name)}</strong>{owner_tag_u}</td>"
+                f"<td class='rc-num' style='color:#94a3b8;'>-</td>"
+                f"<td class='rc-center' style='color:#94a3b8;'>-</td>"
+                f"<td class='rc-center' style='color:#94a3b8;'>-</td>"
+                f"</tr>"
+            )
+            continue
 
         sub_assigns = row.get("assignments")
         if isinstance(sub_assigns, list) and sub_assigns:
@@ -669,10 +687,14 @@ def _render_subjects_table_html(
         f"<tbody>{''.join(rows_html)}</tbody>"
         "<tfoot><tr>"
         f"<td>Final Average ({len(active_scores)} Subjects)</td>"
-        f"<td class='rc-num'>{avg_pct:.2f} / 100 ({avg_pct:.2f}%)</td>"
-        f"<td class='rc-center'>{html.escape(avg_letter)}</td>"
-        f"<td class='rc-center'>{overall_status}</td>"
-        "</tr></tfoot>"
+        + (
+            f"<td class='rc-num'>{avg_pct:.2f} / 100 ({avg_pct:.2f}%)</td>"
+            f"<td class='rc-center'>{html.escape(avg_letter)}</td>"
+            f"<td class='rc-center'>{overall_status}</td>"
+            if active_scores
+            else "<td class='rc-num'>-</td><td class='rc-center'>-</td><td class='rc-center'>-</td>"
+        )
+        + "</tr></tfoot>"
         "</table>"
     )
 
@@ -687,6 +709,8 @@ def _render_honor_roll_leaderboard_html(
     entries: list[tuple[float, float, ReportCardSummary, list[str]]] = []
     for sid, srec in roster.items():
         raw_subjs = srec.get("subjects", [])
+        if isinstance(raw_subjs, list):
+            raw_subjs = [r for r in raw_subjs if not _is_ungraded(r)]
         if not isinstance(raw_subjs, list) or not raw_subjs:
             continue
         s_inputs = [
@@ -1309,9 +1333,10 @@ def main() -> None:
 
     # Identify lowest-percentage subject for "Remove Lowest Grade"
     lowest_row = None
-    if len(st.session_state.subjects) > 1:
+    graded_rows = [r for r in st.session_state.subjects if not _is_ungraded(r)]
+    if len(graded_rows) > 1:
         lowest_row = min(
-            st.session_state.subjects,
+            graded_rows,
             key=lambda r: (float(r["marks"]) / max(float(r["max_marks"]), 1.0)) * 100.0,
         )
     dropped_id = (
@@ -1376,6 +1401,7 @@ def main() -> None:
                                     }
                                 )
                                 r["assignments"] = assigns
+                                r["graded"] = True
                                 r["marks"] = round(
                                     sum(float(a["score"]) for a in assigns) / len(assigns),
                                     2,
@@ -1419,11 +1445,15 @@ def main() -> None:
                                     if s_assigns
                                     else 100.0
                                 )
+                                if not s_assigns:
+                                    s_row["graded"] = False
                                 if target_sid in st.session_state.roster:
                                     st.session_state.roster[target_sid]["subjects"] = [
                                         dict(r) for r in st.session_state.subjects
                                     ]
                                 st.rerun()
+                    elif _is_ungraded(s_row):
+                        st.markdown(f"**{s_name}**: **-** (No grades entered yet)")
                     else:
                         st.markdown(f"**{s_name}**: Current Score **{float(s_row['marks']):g}/100** (No individual assignments logged)")
 
@@ -1455,7 +1485,7 @@ def main() -> None:
                     curr_scores = (
                         [float(a["score"]) for a in raw_assigns]
                         if isinstance(raw_assigns, list) and raw_assigns
-                        else [float(matched_goal_row["marks"])]
+                        else ([] if _is_ungraded(matched_goal_row) else [float(matched_goal_row["marks"])])
                     )
                     needed_score = calculate_needed_next_score(curr_scores, float(goal_target_pct))
                     if needed_score <= 0:
@@ -1536,7 +1566,14 @@ def main() -> None:
     # PAGE 2: OFFICIAL REPORT CARD
     # =========================================================================
     if st.session_state.active_page == "report":
-        active_rows = list(st.session_state.subjects)
+        active_rows = [r for r in st.session_state.subjects if not _is_ungraded(r)]
+        if not active_rows:
+            with _card_container():
+                st.markdown(
+                    "<div class='info-strip'>📭 No grades have been entered yet — the transcript will appear once a teacher adds an assignment score.</div>",
+                    unsafe_allow_html=True,
+                )
+            return
         if st.session_state.drop_lowest_grade and lowest_row is not None and len(active_rows) > 1:
             active_rows = [r for r in active_rows if int(r["id"]) != int(lowest_row["id"])]
             low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0

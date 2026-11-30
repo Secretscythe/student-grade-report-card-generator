@@ -76,24 +76,58 @@ def build_empty_student_subjects(
             "max_marks": 100.0,
             "credits": 1.0,
             "assignments": [],
+            "graded": False,
         }
         for idx, subj_name in enumerate(subject_names, start=1)
     ]
 
 
+_SUBJECT_ASSIGNMENT_POOL: dict[str, tuple[str, ...]] = {
+    "History": ("Civil War Essay", "Ancient Rome Quiz", "Primary Source Analysis", "WWII Timeline Project", "Constitution Test", "Industrial Revolution DBQ"),
+    "Science": ("Cell Biology Lab", "Chemical Reactions Quiz", "Physics Motion Test", "Ecosystem Field Report", "Periodic Table Exam", "Genetics Worksheet"),
+    "Math": ("Quadratics Quiz", "Trigonometry Test", "Linear Systems Homework", "Probability Project", "Functions Midterm", "Geometry Proofs"),
+    "English": ("Gatsby Literary Essay", "Poetry Analysis", "Vocabulary Quiz", "Persuasive Speech", "Shakespeare Test", "Research Paper Draft"),
+    "Computer Science": ("Python Loops Lab", "Web Page Project", "Algorithms Quiz", "Debugging Challenge"),
+    "Art & Design": ("Still Life Sketch", "Color Theory Quiz", "Portfolio Review", "Sculpture Project"),
+    "Spanish": ("Verb Conjugation Quiz", "Oral Presentation", "Reading Comprehension", "Vocabulary Test"),
+    "Music": ("Sight Reading Test", "Ensemble Performance", "Music Theory Quiz", "Composer Report"),
+    "Physical Education": ("Fitness Assessment", "Team Sports Skills", "Health Quiz", "Mile Run"),
+    "Economics": ("Supply & Demand Quiz", "Stock Market Project", "Macro Exam", "Budget Analysis"),
+    "Psychology": ("Memory Experiment", "Brain Anatomy Quiz", "Case Study Essay", "Behaviorism Test"),
+    "Robotics": ("Sensor Build Lab", "Arduino Coding Quiz", "Competition Prototype", "Engineering Log"),
+    "Drama & Theater": ("Monologue Performance", "Stagecraft Quiz", "Script Analysis", "Scene Showcase"),
+    "Business Studies": ("Business Plan Pitch", "Marketing Quiz", "Case Study", "Accounting Basics Test"),
+}
+
+
 def generate_random_demo_assignments(
     count: int = 6,
     electives: tuple[str, str] = ("Computer Science", "Art & Design"),
+    *,
+    seed: int | None = None,
+    score_range: tuple[int, int] = (62, 99),
+    subject_bias: dict[str, int] | None = None,
 ) -> list[dict[str, object]]:
-    """Generate the 6 subjects (History, Science, Math, English + 2 electives) with random assignments for demo logins."""
+    """Generate the 6 subjects with subject-specific assignments for demo students.
+
+    A seed makes each demo student's data distinct and stable; subject_bias shifts
+    scores per subject (e.g., {"Math": -15}) to give each student a unique profile.
+    """
+    rng = random.Random(seed)
     subject_names = get_student_subject_names(electives[0], electives[1])
-    task_types = ("Homework Assignment", "Unit Quiz", "Midterm Test", "Project / Lab")
+    bias = subject_bias or {}
     rows: list[dict[str, object]] = []
     for idx, subj_name in enumerate(subject_names[:count], start=1):
-        chosen_tasks = random.sample(task_types, k=3)
+        pool = _SUBJECT_ASSIGNMENT_POOL.get(
+            subj_name, ("Homework Assignment", "Unit Quiz", "Midterm Test", "Project / Lab")
+        )
+        n_tasks = rng.randint(2, min(4, len(pool)))
+        chosen_tasks = rng.sample(pool, k=n_tasks)
+        lo, hi = score_range
+        shift = bias.get(subj_name, 0)
         subj_assignments = []
         for a_idx, t_label in enumerate(chosen_tasks, start=1):
-            score = float(random.randint(62, 99))
+            score = float(max(0, min(100, rng.randint(lo, hi) + shift)))
             subj_assignments.append(
                 {
                     "id": idx * 100 + a_idx,
@@ -113,6 +147,7 @@ def generate_random_demo_assignments(
                 "max_marks": 100.0,
                 "credits": 1.0,
                 "assignments": subj_assignments,
+                "graded": True,
             }
         )
     return rows
@@ -177,6 +212,7 @@ def _make_user(
     school_name: str = DEFAULT_SCHOOL,
     email: str = "",
     teaching_subject: str = "Math",
+    electives: tuple[str, str] = ("Computer Science", "Art & Design"),
 ) -> UserAccount:
     salt, pwd_hash = hash_password(password, salt=fixed_salt)
     return UserAccount(
@@ -190,6 +226,7 @@ def _make_user(
         school_name=school_name,
         email=email or f"{username.lower()}@westview.edu",
         teaching_subject=teaching_subject,
+        electives=electives,
     )
 
 
@@ -223,6 +260,7 @@ def get_default_users() -> dict[str, UserAccount]:
             student_id="20260209",
             grade_level="Grade 12",
             fixed_salt="f0e9d8c7b6a594837261504f3e2d1c0b",
+            electives=("Economics", "Spanish"),
         ),
         _make_user(
             username="priya",
@@ -232,6 +270,7 @@ def get_default_users() -> dict[str, UserAccount]:
             student_id="20260315",
             grade_level="Grade 11",
             fixed_salt="99887766554433221100ffeeddccbbaa",
+            electives=("Robotics", "Music"),
         ),
         _make_user(
             username="teacher",
@@ -289,7 +328,10 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "is_demo": True,
             "custom_remarks": "",
             "attendance": {"present": 44, "absent": 1, "tardy": 0},
-            "subjects": generate_random_demo_assignments(6, ("Computer Science", "Art & Design")),
+            "subjects": generate_random_demo_assignments(
+                6, ("Computer Science", "Art & Design"),
+                seed=104, score_range=(84, 99), subject_bias={"Computer Science": 3},
+            ),
         },
         "20260209": {
             "student_name": "Sam Rivera",
@@ -301,7 +343,10 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "is_demo": True,
             "custom_remarks": "",
             "attendance": {"present": 45, "absent": 0, "tardy": 1},
-            "subjects": generate_random_demo_assignments(6, ("Economics", "Spanish")),
+            "subjects": generate_random_demo_assignments(
+                6, ("Economics", "Spanish"),
+                seed=209, score_range=(72, 92), subject_bias={"Science": -8, "Economics": 6},
+            ),
         },
         "20260315": {
             "student_name": "Priya Patel",
@@ -313,7 +358,10 @@ def get_default_student_roster() -> dict[str, dict[str, object]]:
             "is_demo": True,
             "custom_remarks": "Scheduled for weekly Mathematics tutoring session.",
             "attendance": {"present": 41, "absent": 3, "tardy": 2},
-            "subjects": generate_random_demo_assignments(6, ("Robotics", "Music")),
+            "subjects": generate_random_demo_assignments(
+                6, ("Robotics", "Music"),
+                seed=315, score_range=(66, 95), subject_bias={"Math": -18, "Music": 5},
+            ),
         },
     }
 
@@ -426,7 +474,7 @@ def load_persistent_portal_data(
         raw_roster = raw.get("roster")
         if isinstance(raw_roster, dict) and raw_roster:
             for sid, srec in raw_roster.items():
-                if isinstance(srec, dict):
+                if isinstance(srec, dict) and not srec.get("is_demo"):
                     roster[str(sid)] = srec
     except Exception:  # noqa: BLE001
         pass
