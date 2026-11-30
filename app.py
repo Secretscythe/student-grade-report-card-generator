@@ -1437,7 +1437,6 @@ def main() -> None:
             )
 
             # 1. Per-Subject Assignment Dropdowns (click a subject to see its assignments)
-            st.caption("📋 **Click a subject to see its assignments**")
             for s_row in st.session_state.subjects:
                 s_name = str(s_row["name"])
                 s_assigns = s_row.get("assignments")
