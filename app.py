@@ -898,20 +898,31 @@ def _render_login_portal() -> None:
                     st.error("Invalid username or password.")
 
             st.divider()
-            st.caption("⚡ **Quick Demo Logins**")
-            dcol1, dcol2, dcol3 = st.columns(3)
-            with dcol1:
-                if st.button("🎓 Student Login", use_container_width=True):
-                    _login_as(st.session_state.users["alex"])
-                    st.rerun()
-            with dcol2:
-                if st.button("👩‍🏫 Teacher Login", use_container_width=True):
-                    _login_as(st.session_state.users["teacher"])
-                    st.rerun()
-            with dcol3:
-                if st.button("🛡️ Admin Login", use_container_width=True):
-                    _login_as(st.session_state.users["admin"])
-                    st.rerun()
+            st.caption("⚡ **Quick Demo Logins** — each click cycles to the next demo account")
+            demo_groups = {
+                "student": ("🎓", "Student Login", [u for u in DEMO_STUDENT_USERNAMES if u in st.session_state.users]),
+                "teacher": ("👩‍🏫", "Teacher Login", [u for u in ("teacher", "mr_kim", "ms_elena") if u in st.session_state.users]),
+                "admin": ("🛡️", "Admin Login", [u for u in st.session_state.users if st.session_state.users[u].role == ROLE_ADMIN and u == "admin"]),
+            }
+            if "demo_cycle" not in st.session_state:
+                st.session_state.demo_cycle = {"student": 0, "teacher": 0, "admin": 0}
+            dcols = st.columns(3)
+            for dcol, (gkey, (icon, label, unames)) in zip(dcols, demo_groups.items()):
+                with dcol:
+                    if not unames:
+                        continue
+                    idx = st.session_state.demo_cycle.get(gkey, 0) % len(unames)
+                    acct = st.session_state.users[unames[idx]]
+                    if st.button(f"{icon} {label}", key=f"demo_btn_{gkey}", use_container_width=True):
+                        st.session_state.demo_cycle[gkey] = idx + 1
+                        _login_as(acct)
+                        st.rerun()
+                    detail = (
+                        f"{acct.teaching_subject} • {acct.grade_level}"
+                        if acct.role == ROLE_TEACHER
+                        else acct.grade_level
+                    )
+                    st.caption(f"Next: **{acct.full_name}** ({detail}) — {idx + 1}/{len(unames)}")
 
             with st.expander("📧 Forgot Password? Reset via Email"):
                 secret_resend_key = ""
@@ -1425,17 +1436,31 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
 
-            # 1. Individual Assignment Breakdown View (Students & Teachers)
-            with st.expander("📋 Individual Assignment Breakdown"):
-                for s_row in st.session_state.subjects:
-                    s_name = str(s_row["name"])
-                    s_assigns = s_row.get("assignments")
+            # 1. Per-Subject Assignment Dropdowns (click a subject to see its assignments)
+            st.caption("📋 **Click a subject to see its assignments**")
+            for s_row in st.session_state.subjects:
+                s_name = str(s_row["name"])
+                s_assigns = s_row.get("assignments")
+                if _is_ungraded(s_row):
+                    head = f"📘 {s_name} — -"
+                else:
+                    s_letter, _ = get_letter_grade_and_gpa(
+                        float(s_row["marks"]), passing_percentage=float(passing_percentage), scale=scale
+                    )
+                    head = f"📘 {s_name} — {float(s_row['marks']):.1f}% ({s_letter})"
+                with st.expander(head):
                     if isinstance(s_assigns, list) and s_assigns:
-                        items_txt = " • ".join(
-                            f"{a.get('title', 'Assignment')}: **{float(a['score']):g}/100**"
+                        a_rows = "".join(
+                            f"<tr><td>{html.escape(str(a.get('title', 'Assignment')).split(' — ', 1)[-1])}</td>"
+                            f"<td class='rc-num'><strong>{float(a['score']):g} / 100</strong></td></tr>"
                             for a in s_assigns
                         )
-                        st.markdown(f"**{s_name}** ({float(s_row['marks']):.1f}% avg): {items_txt}")
+                        st.markdown(
+                            "<table class='rc-table'><thead><tr><th>Assignment</th>"
+                            "<th class='rc-num'>Score</th></tr></thead>"
+                            f"<tbody>{a_rows}</tbody></table>",
+                            unsafe_allow_html=True,
+                        )
                         if is_teacher and s_name.strip().lower() == current_user.teaching_subject.strip().lower():
                             if st.button(f"↩️ Remove Last {s_name} Assignment", key=f"pop_assign_{s_row['id']}"):
                                 s_assigns.pop()
@@ -1451,11 +1476,12 @@ def main() -> None:
                                     st.session_state.roster[target_sid]["subjects"] = [
                                         dict(r) for r in st.session_state.subjects
                                     ]
+                                    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
                                 st.rerun()
                     elif _is_ungraded(s_row):
-                        st.markdown(f"**{s_name}**: **-** (No grades entered yet)")
+                        st.caption("No assignments have been entered yet.")
                     else:
-                        st.markdown(f"**{s_name}**: Current Score **{float(s_row['marks']):g}/100** (No individual assignments logged)")
+                        st.caption(f"Current Score **{float(s_row['marks']):g}/100** (no individual assignments logged)")
 
             # 2. "What Grade Do I Need on My Next Assignment?" Target Calculator
             with st.expander("🎯 What Score Do I Need on My Next Assignment?"):

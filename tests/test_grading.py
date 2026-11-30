@@ -303,6 +303,19 @@ class TestGradingCalculations(unittest.TestCase):
             rows = app_mod._parse_uploaded_csv("Subject,Marks,Max Marks\nBiology,91,100\n")
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["name"], "Biology")
+
+            # Cycle through every demo account and render both main pages
+            for uname in ("alex", "sam", "priya", "teacher", "mr_kim", "ms_elena", "admin"):
+                acct = fake_st.session_state["users"][uname]
+                app_mod._login_as(acct)
+                for page in ("marks", "report"):
+                    fake_st.session_state["active_page"] = page
+                    app_mod.main()
+                self.assertEqual(fake_st.session_state["current_user"].username, uname)
+                if acct.role == ROLE_STUDENT:
+                    self.assertEqual(fake_st.session_state["active_student_id"], acct.student_id)
+            fake_st.session_state["active_page"] = "teachers"
+            app_mod.main()
         finally:
             sys.modules.pop("app", None)
             if had_st and orig_st is not None:
