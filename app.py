@@ -6,6 +6,7 @@ import copy
 import csv
 import hmac
 import html
+import importlib
 import io
 import time
 from contextlib import nullcontext
@@ -14,6 +15,14 @@ from datetime import date
 from typing import Any
 
 import streamlit as st
+
+import auth as _auth_mod
+import grading as _grading_mod
+
+if not hasattr(_auth_mod, "add_portal_message") or not hasattr(_auth_mod, "find_user_by_username"):
+    importlib.reload(_auth_mod)
+if not hasattr(_grading_mod, "calculate_needed_next_score"):
+    importlib.reload(_grading_mod)
 
 from auth import (
     ALL_SUBJECT_OPTIONS,
