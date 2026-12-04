@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import copy
 import csv
 import hmac
 import html
 import io
+import time
 from contextlib import nullcontext
 from dataclasses import replace
 from datetime import date
@@ -15,7 +17,6 @@ import streamlit as st
 
 from auth import (
     ALL_SUBJECT_OPTIONS,
-    CORE_SUBJECTS,
     DEFAULT_SCHOOL,
     DEMO_STUDENT_USERNAMES,
     ELECTIVE_OPTIONS,
@@ -25,16 +26,16 @@ from auth import (
     ROLE_TEACHER,
     VALID_ROLES,
     UserAccount,
+    add_portal_message,
     authenticate_user,
     build_empty_student_subjects,
     delete_user_account,
-    find_user_by_username_or_email,
-    generate_random_demo_assignments,
+    find_teacher_for_student_subject,
+    find_user_by_username,
     generate_recovery_code,
     get_configured_resend_api_key,
-    get_default_student_roster,
-    get_default_users,
-    get_student_subject_names,
+    get_conversation_messages,
+    load_persistent_messages,
     load_persistent_portal_data,
     register_user,
     reset_user_password,
@@ -67,17 +68,21 @@ st.set_page_config(
 
 CUSTOM_CSS = """
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
   html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     color: #0f172a;
   }
 
+  .stApp {
+    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  }
+
   .block-container {
-    max-width: 860px !important;
-    padding-top: 3.75rem !important;
-    padding-bottom: 3rem !important;
+    max-width: 900px !important;
+    padding-top: 3.5rem !important;
+    padding-bottom: 3.5rem !important;
   }
 
   /* Keep the sidebar slide/collapse arrow always visible */
@@ -87,54 +92,150 @@ CUSTOM_CSS = """
     visibility: visible !important;
   }
 
-  /* Simple Clean Header */
+  /* Modern Hero / Top Header Card */
   .simple-header {
     background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 12px;
-    padding: 16px 20px;
+    border: 1px solid #e2e8f0;
+    border-top: 4px solid #2563eb;
+    border-radius: 14px;
+    padding: 18px 22px;
     margin-bottom: 16px;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
   }
   .simple-title {
-    font-size: 1.4rem;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 1.48rem;
     font-weight: 800;
     color: #0f172a;
+    letter-spacing: -0.02em;
     margin: 0;
   }
   .simple-meta {
     font-size: 0.88rem;
     color: #475569;
-    margin: 4px 0 0 0;
+    margin: 6px 0 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .meta-chip {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .meta-chip-role {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border-color: #bfdbfe;
   }
 
   /* Card Containers */
   [data-testid="stVerticalBlockBorderWrapper"] {
     background: #ffffff;
+    border-radius: 14px !important;
+    border: 1px solid #e2e8f0 !important;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04) !important;
+    padding: 16px !important;
+  }
+
+  /* Styled Expanders */
+  [data-testid="stExpander"] {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0 !important;
     border-radius: 12px !important;
-    border: 1px solid #cbd5e1 !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
-    padding: 12px !important;
+    margin-top: 8px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+  [data-testid="stExpander"] summary {
+    font-weight: 600 !important;
+    color: #1e293b !important;
+  }
+
+  /* Polished Buttons */
+  .stButton > button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.15s ease !important;
+  }
+  .stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !important;
+    border: none !important;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+  }
+  .stButton > button[kind="primary"]:hover {
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+    transform: translateY(-1px);
+  }
+  .stDownloadButton > button {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
   }
 
   .info-strip {
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
     border-left: 4px solid #2563eb;
-    border-radius: 8px;
-    padding: 10px 14px;
-    font-size: 0.88rem;
-    color: #0f172a;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    color: #1e293b;
     margin-bottom: 12px;
+  }
+  .warn-strip {
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    color: #78350f;
+    margin-bottom: 12px;
+  }
+  .alert-strip {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-left: 4px solid #dc2626;
+    border-radius: 10px;
+    padding: 12px 16px;
+    font-size: 0.9rem;
+    color: #7f1d1d;
+    margin-bottom: 12px;
+  }
+
+  /* Demo Login Sub-Cards */
+  .demo-subcard {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 8px 10px;
+    margin-top: 6px;
+    text-align: center;
+    font-size: 0.78rem;
+    color: #475569;
+    line-height: 1.4;
+  }
+  .demo-subcard strong {
+    color: #0f172a;
   }
 
   /* Sidebar Profile Card */
   .user-profile-box {
     background: #ffffff;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 12px 14px;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #2563eb;
+    border-radius: 12px;
+    padding: 14px;
     margin-bottom: 10px;
     color: #0f172a;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }
   .user-profile-top {
     display: flex;
@@ -154,53 +255,77 @@ CUSTOM_CSS = """
     font-size: 0.7rem;
     font-weight: 800;
     text-transform: uppercase;
-    padding: 2px 8px;
+    padding: 2px 9px;
     border-radius: 999px;
   }
   .user-profile-meta {
     font-size: 0.82rem;
-    color: #334155;
+    color: #475569;
     line-height: 1.5;
   }
 
-  /* Simple High-Contrast Table */
+  /* Modern High-Contrast Table */
   .rc-table {
     width: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     margin: 10px 0 16px 0;
-    font-size: 0.94rem;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
+    font-size: 0.93rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
     overflow: hidden;
     background: #ffffff;
   }
   .rc-table th {
-    background: #1e3a8a;
-    color: #ffffff;
-    padding: 11px 14px;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 12px 14px;
     text-align: left;
     font-weight: 700;
-    font-size: 0.8rem;
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
   }
   .rc-table td {
-    padding: 11px 14px;
-    border-bottom: 1px solid #e2e8f0;
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
     color: #0f172a;
+    vertical-align: middle;
+  }
+  .rc-table tbody tr:hover {
+    background: #f8fafc;
   }
   .rc-table tfoot td {
     background: #f1f5f9;
     font-weight: 800;
     color: #0f172a;
-    border-top: 2px solid #94a3b8;
+    border-top: 2px solid #cbd5e1;
+    border-bottom: none;
   }
   .rc-num { text-align: right !important; }
   .rc-center { text-align: center !important; }
 
+  /* Inline Score Progress Bar */
+  .score-bar-track {
+    width: 100%;
+    max-width: 150px;
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-left: auto;
+    margin-top: 5px;
+  }
+  .score-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+  }
+
   .grade-badge {
     display: inline-block;
-    min-width: 34px;
-    padding: 3px 9px;
-    border-radius: 6px;
+    min-width: 36px;
+    padding: 4px 10px;
+    border-radius: 8px;
     font-weight: 800;
     font-size: 0.85rem;
     text-align: center;
@@ -208,18 +333,20 @@ CUSTOM_CSS = """
   .pill-pass {
     background: #dcfce7;
     color: #166534;
-    padding: 3px 10px;
+    padding: 4px 11px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 800;
+    letter-spacing: 0.02em;
   }
   .pill-fail {
     background: #fee2e2;
     color: #991b1b;
-    padding: 3px 10px;
+    padding: 4px 11px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 800;
+    letter-spacing: 0.02em;
   }
   .honor-pill {
     background: #f1f5f9;
@@ -227,7 +354,7 @@ CUSTOM_CSS = """
     border: 1px solid #cbd5e1;
     padding: 3px 10px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
   }
 
@@ -237,14 +364,18 @@ CUSTOM_CSS = """
     border-collapse: collapse;
     font-size: 0.82rem;
     background: #ffffff;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    overflow: hidden;
   }
   .scale-table th {
-    background: #f1f5f9;
-    color: #334155;
-    padding: 6px 8px;
+    background: #f8fafc;
+    color: #475569;
+    padding: 7px 8px;
     text-align: left;
-    border-bottom: 1px solid #cbd5e1;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 0.75rem;
+    text-transform: uppercase;
   }
   .scale-table td {
     padding: 6px 8px;
@@ -261,39 +392,102 @@ CUSTOM_CSS = """
     font-size: 0.75rem;
   }
 
-  /* Simple Report Card Summary Grid */
+  /* Modern Report Card KPI Grid */
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
-    margin-bottom: 16px;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  @media (max-width: 640px) {
+    .kpi-grid {
+      grid-template-columns: repeat(2, 1fr);
+    }
   }
   .kpi-card {
-    background: #f8fafc;
-    border: 1px solid #cbd5e1;
-    border-radius: 10px;
-    padding: 12px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-top: 3px solid #2563eb;
+    border-radius: 12px;
+    padding: 14px 12px;
     text-align: center;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
   }
   .kpi-label {
     font-size: 0.72rem;
     text-transform: uppercase;
-    color: #475569;
+    letter-spacing: 0.05em;
+    color: #64748b;
     font-weight: 700;
-    margin-bottom: 4px;
+    margin-bottom: 5px;
   }
   .kpi-value {
-    font-size: 1.45rem;
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 1.5rem;
     font-weight: 800;
     color: #0f172a;
   }
   .rc-remarks {
-    border-left: 4px solid #1e3a8a;
+    border: 1px solid #bfdbfe;
+    border-left: 4px solid #2563eb;
     background: #eff6ff;
-    padding: 12px 16px;
-    border-radius: 6px;
+    padding: 14px 18px;
+    border-radius: 10px;
     font-size: 0.9rem;
+    line-height: 1.55;
+    color: #1e293b;
+  }
+
+  /* Teacher-Student Chat Bubbles */
+  .chat-box {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 10px 0 14px 0;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+  .chat-row-mine {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 10px;
+  }
+  .chat-row-other {
+    display: flex;
+    justify-content: flex-start;
+    margin-bottom: 10px;
+  }
+  .chat-bubble-mine {
+    background: #2563eb;
+    color: #ffffff;
+    border-radius: 14px 14px 4px 14px;
+    padding: 10px 14px;
+    max-width: 78%;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .chat-bubble-other {
+    background: #ffffff;
     color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 14px 14px 14px 4px;
+    padding: 10px 14px;
+    max-width: 78%;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .chat-meta-mine {
+    font-size: 0.72rem;
+    color: #dbeafe;
+    margin-bottom: 4px;
+    font-weight: 600;
+  }
+  .chat-meta-other {
+    font-size: 0.72rem;
+    color: #64748b;
+    margin-bottom: 4px;
+    font-weight: 600;
   }
 </style>
 """
@@ -365,6 +559,14 @@ def _init_state() -> None:
         st.session_state.auth_tab = "login"
     if "drop_lowest_grade" not in st.session_state:
         st.session_state.drop_lowest_grade = False
+    if "drop_subject_low_grade" not in st.session_state:
+        st.session_state.drop_subject_low_grade = None
+    if "messages" not in st.session_state:
+        st.session_state.messages = load_persistent_messages()
+    if "msg_selected_subject" not in st.session_state:
+        st.session_state.msg_selected_subject = None
+    if "msg_draft_body" not in st.session_state:
+        st.session_state.msg_draft_body = ""
     if "recovery_pending" not in st.session_state:
         st.session_state.recovery_pending = None
 
@@ -374,50 +576,154 @@ def _load_student_from_roster(student_id: str) -> None:
     st.session_state.active_student_id = student_id
     record = st.session_state.roster.get(student_id)
     if record and isinstance(record.get("subjects"), list):
-        rows = [dict(r) for r in record["subjects"]]  # type: ignore[index]
+        rows = copy.deepcopy(record["subjects"])
         st.session_state.subjects = rows
         st.session_state.next_id = max((int(r["id"]) for r in rows), default=0) + 1
     st.session_state.drop_lowest_grade = False
+    st.session_state.drop_subject_low_grade = None
     st.session_state.show_report = True
 
 
 def _login_as(account: UserAccount) -> None:
     """Set the active authenticated user session and load matching student record."""
     st.session_state.current_user = account
-    if account.role == ROLE_STUDENT and account.student_id in st.session_state.roster:
+    if account.role == ROLE_STUDENT:
+        if account.student_id not in st.session_state.roster:
+            e1 = account.electives[0] if len(account.electives) >= 1 else "Computer Science"
+            e2 = account.electives[1] if len(account.electives) >= 2 else "Art & Design"
+            st.session_state.roster[account.student_id] = {
+                "student_name": account.full_name,
+                "student_id": account.student_id,
+                "grade_level": account.grade_level,
+                "school_name": account.school_name,
+                "username": account.username,
+                "electives": [e1, e2],
+                "is_demo": False,
+                "custom_remarks": "",
+                "attendance": {"present": 0, "absent": 0, "tardy": 0},
+                "subjects": build_empty_student_subjects(e1, e2),
+            }
+            save_persistent_portal_data(
+                st.session_state.users,
+                st.session_state.roster,
+                messages=st.session_state.messages,
+            )
         _load_student_from_roster(account.student_id)
     else:
+        if st.session_state.active_student_id not in st.session_state.roster and st.session_state.roster:
+            st.session_state.active_student_id = next(iter(st.session_state.roster))
         _load_student_from_roster(st.session_state.active_student_id)
     st.session_state.drop_lowest_grade = False
+    st.session_state.drop_subject_low_grade = None
+    st.session_state.msg_selected_subject = None
+    st.session_state.msg_draft_body = ""
     st.session_state.active_page = "marks"
     st.session_state.show_report = True
 
 
 def _logout_user() -> None:
     """Clear the active authenticated user session and return to Sign In tab."""
-    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
+    save_persistent_portal_data(
+        st.session_state.users,
+        st.session_state.roster,
+        messages=st.session_state.messages,
+    )
     st.session_state.current_user = None
+    st.session_state.recovery_pending = None
+    st.session_state.drop_lowest_grade = False
+    st.session_state.drop_subject_low_grade = None
     st.session_state.auth_tab = "login"
 
 
-def _add_subject_row(
-    name: str = "",
-    marks: float = 100.0,
-    max_marks: float = 100.0,
-    credits: float = 1.0,
-) -> None:
-    row_id = st.session_state.next_id
-    st.session_state.next_id += 1
-    st.session_state.subjects.append(
-        {
-            "id": row_id,
-            "name": name,
-            "marks": marks,
-            "max_marks": max_marks,
-            "credits": credits,
-            "assignments": [],
-        }
-    )
+def _apply_subject_low_grade_drop(
+    subjects: list[dict[str, object]],
+    drop_subject_name: str | None,
+) -> tuple[list[dict[str, object]], dict[str, object] | None]:
+    """Return a simulated copy of subjects with the lowest assignment dropped from one subject."""
+    effective = copy.deepcopy(subjects)
+    if not drop_subject_name:
+        return (effective, None)
+    target_key = drop_subject_name.strip().lower()
+    for row in effective:
+        if str(row.get("name", "")).strip().lower() != target_key:
+            continue
+        assigns = row.get("assignments")
+        if not isinstance(assigns, list) or len(assigns) < 2:
+            return (effective, None)
+        old_avg = round(sum(float(a["score"]) for a in assigns) / len(assigns), 2)
+        low_idx = min(range(len(assigns)), key=lambda i: float(assigns[i]["score"]))
+        dropped = assigns.pop(low_idx)
+        new_avg = round(sum(float(a["score"]) for a in assigns) / len(assigns), 2)
+        row["assignments"] = assigns
+        row["marks"] = new_avg
+        raw_title = str(dropped.get("title", "Assignment"))
+        short_title = raw_title.split(" — ", 1)[-1]
+        return (
+            effective,
+            {
+                "subject": str(row["name"]),
+                "title": short_title,
+                "score": float(dropped["score"]),
+                "old_avg": old_avg,
+                "new_avg": new_avg,
+            },
+        )
+    return (effective, None)
+
+
+def _find_bad_grade_subjects(
+    subjects: list[dict[str, object]],
+    passing_percentage: float,
+    attention_threshold: float = 75.0,
+) -> list[dict[str, object]]:
+    """Return graded subjects with failing or low grades, ordered lowest first."""
+    cutoff = max(float(passing_percentage), float(attention_threshold))
+    flagged: list[dict[str, object]] = []
+    for row in subjects:
+        if _is_ungraded(row):
+            continue
+        max_m = max(float(row.get("max_marks", 100.0)), 1.0)
+        pct = round((float(row["marks"]) / max_m) * 100.0, 2)
+        if pct < cutoff:
+            flagged.append(
+                {
+                    "name": str(row["name"]),
+                    "percentage": pct,
+                    "failing": pct < passing_percentage,
+                }
+            )
+    flagged.sort(key=lambda item: float(item["percentage"]))
+    return flagged
+
+
+def _render_chat_thread_html(
+    thread: list[dict[str, object]],
+    viewer_role: str,
+) -> str:
+    """Render styled chat bubbles for a student-teacher grade conversation."""
+    if not thread:
+        return (
+            "<div class='chat-box' style='text-align:center;color:#64748b;padding:22px;'>"
+            "No messages yet. Start the conversation below to ask about assignments, extra credit, or study tips!"
+            "</div>"
+        )
+    bubbles: list[str] = []
+    for msg in thread:
+        is_mine = str(msg.get("sender_role", "")) == viewer_role
+        row_cls = "chat-row-mine" if is_mine else "chat-row-other"
+        bub_cls = "chat-bubble-mine" if is_mine else "chat-bubble-other"
+        meta_cls = "chat-meta-mine" if is_mine else "chat-meta-other"
+        sender = html.escape(str(msg.get("sender_name", "User")))
+        ts = html.escape(str(msg.get("timestamp", "")))
+        body = html.escape(str(msg.get("body", ""))).replace("\n", "<br>")
+        bubbles.append(
+            f"<div class='{row_cls}'>"
+            f"<div class='{bub_cls}'>"
+            f"<div class='{meta_cls}'>{sender} &bull; {ts}</div>"
+            f"<div>{body}</div>"
+            f"</div></div>"
+        )
+    return f"<div class='chat-box'>{''.join(bubbles)}</div>"
 
 
 def _parse_uploaded_csv(file_text: str) -> list[dict[str, object]]:
@@ -448,13 +754,21 @@ def _parse_uploaded_csv(file_text: str) -> list[dict[str, object]]:
         credits_str = normalized.get("credits") or normalized.get("weight") or "1"
         if not name:
             continue
+        try:
+            marks_val = float(marks_str)
+            max_val = float(max_str)
+            credits_val = float(credits_str)
+        except ValueError:
+            continue
         parsed.append(
             {
                 "id": next_id,
                 "name": name,
-                "marks": float(marks_str),
-                "max_marks": float(max_str),
-                "credits": float(credits_str),
+                "marks": marks_val,
+                "max_marks": max_val,
+                "credits": credits_val,
+                "assignments": [],
+                "graded": True,
             }
         )
         next_id += 1
@@ -464,27 +778,37 @@ def _parse_uploaded_csv(file_text: str) -> list[dict[str, object]]:
 def _render_sidebar_scale_html(scale: str, passing_percentage: int) -> str:
     """Render a clean grade scale reference table for the sidebar."""
     if scale == SCALE_PLUS_MINUS:
-        tiers = [
-            ("A+", "97 – 100%", "4.0"),
-            ("A", "93 – 96.9%", "4.0"),
-            ("A-", "90 – 92.9%", "3.7"),
-            ("B+", "87 – 89.9%", "3.3"),
-            ("B", "83 – 86.9%", "3.0"),
-            ("B-", "80 – 82.9%", "2.7"),
-            ("C+", "77 – 79.9%", "2.3"),
-            ("C", "73 – 76.9%", "2.0"),
-            ("C-", "70 – 72.9%", "1.7"),
-            ("D+ / D", f"{passing_percentage} – 69.9%", "1.3 / 1.0"),
-            ("F", f"< {passing_percentage}%", "0.0"),
+        raw_tiers = [
+            ("A+", 97.0, 100.0, "4.0"),
+            ("A", 93.0, 96.9, "4.0"),
+            ("A-", 90.0, 92.9, "3.7"),
+            ("B+", 87.0, 89.9, "3.3"),
+            ("B", 83.0, 86.9, "3.0"),
+            ("B-", 80.0, 82.9, "2.7"),
+            ("C+", 77.0, 79.9, "2.3"),
+            ("C", 73.0, 76.9, "2.0"),
+            ("C-", 70.0, 72.9, "1.7"),
+            ("D+ / D", 60.0, 69.9, "1.3 / 1.0"),
         ]
     else:
-        tiers = [
-            ("A", "90 – 100%", "4.0"),
-            ("B", "80 – 89.9%", "3.0"),
-            ("C", "70 – 79.9%", "2.0"),
-            ("D", f"{passing_percentage} – 69.9%", "1.0"),
-            ("F", f"< {passing_percentage}%", "0.0"),
+        raw_tiers = [
+            ("A", 90.0, 100.0, "4.0"),
+            ("B", 80.0, 89.9, "3.0"),
+            ("C", 70.0, 79.9, "2.0"),
+            ("D", 60.0, 69.9, "1.0"),
         ]
+
+    tiers: list[tuple[str, str, str]] = []
+    for letter, low, high, gpa in raw_tiers:
+        if high < passing_percentage:
+            continue
+        adj_low = max(low, float(passing_percentage)) if letter.startswith("D") or low < passing_percentage else low
+        if letter.startswith("D") and passing_percentage < 60:
+            adj_low = float(passing_percentage)
+        lo_str = f"{adj_low:g}"
+        hi_str = f"{high:g}"
+        tiers.append((letter, f"{lo_str} – {hi_str}%", gpa))
+    tiers.append(("F", f"< {passing_percentage}%", "0.0"))
 
     rows = []
     for letter, rng, gpa in tiers:
@@ -600,10 +924,12 @@ def _render_subjects_table_html(
     scale: str,
     drop_lowest_id: int | None = None,
     highlight_subject: str | None = None,
+    require_all_subjects_pass: bool = True,
 ) -> str:
     """Render a simple, clean 4-column table of the student's 6 subjects."""
     rows_html = []
     active_scores: list[float] = []
+    any_active_failed = False
 
     for row in subjects:
         rid = int(row["id"])
@@ -631,6 +957,7 @@ def _render_subjects_table_html(
             )
             continue
 
+        max_marks = max(float(row.get("max_marks", 100.0)), 1.0)
         sub_assigns = row.get("assignments")
         if isinstance(sub_assigns, list) and sub_assigns:
             score_val = round(
@@ -638,33 +965,41 @@ def _render_subjects_table_html(
                 2,
             )
             row["marks"] = score_val
+            pct_val = round(score_val, 2)
         else:
             score_val = float(row["marks"])
+            pct_val = round((score_val / max_marks) * 100.0, 2)
 
         letter, _ = get_letter_grade_and_gpa(
-            score_val, passing_percentage=passing_percentage, scale=scale
+            pct_val, passing_percentage=passing_percentage, scale=scale
         )
-        g_bg, g_fg, _ = get_grade_tier_colors(letter)
+        g_bg, g_fg, g_bar = get_grade_tier_colors(letter)
 
         if is_dropped:
             status_html = "<span class='honor-pill'>Dropped</span>"
         else:
-            active_scores.append(score_val)
-            passed = score_val >= passing_percentage
+            active_scores.append(pct_val)
+            passed = pct_val >= passing_percentage
+            if not passed:
+                any_active_failed = True
             p_cls = "pill-pass" if passed else "pill-fail"
             p_lbl = "PASS" if passed else "FAIL"
             status_html = f"<span class='{p_cls}'>{p_lbl}</span>"
 
         owner_tag = (
-            " <span class='role-badge-instructor' style='margin-left:6px;'>Your Subject</span>"
+            " <span class='role-badge-instructor' style='margin-left:6px;'>Your Class</span>"
             if is_teacher_subj
             else ""
         )
-        row_style = " style='background:#eff6ff;'" if is_teacher_subj else ""
+        row_style = " style='background:#f8fafc;'" if is_teacher_subj else ""
+        bar_w = min(max(pct_val, 0.0), 100.0)
         rows_html.append(
             f"<tr{row_style}>"
             f"<td><strong>{html.escape(subj_name)}</strong>{owner_tag}</td>"
-            f"<td class='rc-num'><strong>{score_val:g} / 100</strong> ({score_val:.1f}%)</td>"
+            f"<td class='rc-num'><strong>{score_val:g} / {max_marks:g}</strong> "
+            f"<span style='color:#64748b;'>({pct_val:.1f}%)</span>"
+            f"<div class='score-bar-track'><div class='score-bar-fill' style='width:{bar_w:.1f}%;background:{g_bar};'></div></div>"
+            f"</td>"
             f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(letter)}</span></td>"
             f"<td class='rc-center'>{status_html}</td>"
             f"</tr>"
@@ -674,7 +1009,15 @@ def _render_subjects_table_html(
     avg_letter, _ = get_letter_grade_and_gpa(
         avg_pct, passing_percentage=passing_percentage, scale=scale
     )
-    overall_status = "PASS" if avg_pct >= passing_percentage else "FAIL"
+    overall_passed = avg_pct >= passing_percentage and (
+        not require_all_subjects_pass or not any_active_failed
+    )
+    overall_status = "PASS" if overall_passed else "FAIL"
+    footer_label = (
+        f"Class Summary ({highlight_subject})"
+        if highlight_subject and len(subjects) == 1
+        else f"Final Average ({len(active_scores)} Subjects)"
+    )
 
     return (
         "<table class='rc-table'>"
@@ -686,7 +1029,7 @@ def _render_subjects_table_html(
         "</tr></thead>"
         f"<tbody>{''.join(rows_html)}</tbody>"
         "<tfoot><tr>"
-        f"<td>Final Average ({len(active_scores)} Subjects)</td>"
+        f"<td>{html.escape(footer_label)}</td>"
         + (
             f"<td class='rc-num'>{avg_pct:.2f} / 100 ({avg_pct:.2f}%)</td>"
             f"<td class='rc-center'>{html.escape(avg_letter)}</td>"
@@ -918,11 +1261,17 @@ def _render_login_portal() -> None:
                         _login_as(acct)
                         st.rerun()
                     detail = (
-                        f"{acct.teaching_subject} • {acct.grade_level}"
+                        f"{acct.teaching_subject} &bull; {acct.grade_level}"
                         if acct.role == ROLE_TEACHER
                         else acct.grade_level
                     )
-                    st.caption(f"Next: **{acct.full_name}** ({detail}) — {idx + 1}/{len(unames)}")
+                    st.markdown(
+                        f"<div class='demo-subcard'>"
+                        f"Next: <strong>{html.escape(acct.full_name)}</strong><br>"
+                        f"{detail} &bull; {idx + 1}/{len(unames)}"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
 
             with st.expander("📧 Forgot Password? Reset via Email"):
                 secret_resend_key = ""
@@ -934,28 +1283,33 @@ def _render_login_portal() -> None:
                     secret_resend_key = ""
                 active_resend_key = get_configured_resend_api_key(secret_resend_key)
 
-                rec_identifier = st.text_input(
-                    "Username or Account Email",
-                    key="rec_identifier_input",
+                rec_username = st.text_input(
+                    "Username",
+                    placeholder="Enter your exact username (e.g., alex, teacher)",
+                    key="rec_username_input",
                 )
-                rec_email_override = st.text_input(
-                    "Your Email Address (to receive 6-digit code)",
-                    key="rec_email_override_input",
+                st.caption(
+                    "Enter your exact username (required in case multiple accounts share an email). "
+                    "The 6-digit code will be sent to that account's registered email."
                 )
                 if st.button("📨 Send 6-Digit Recovery Code", use_container_width=True):
-                    target_acct = find_user_by_username_or_email(
+                    target_acct = find_user_by_username(
                         st.session_state.users,
-                        rec_identifier,
+                        rec_username,
                     )
                     if target_acct is None:
-                        st.error("Account not found.")
+                        st.error("No account found with that exact username.")
+                    elif not target_acct.email or "@" not in target_acct.email:
+                        st.error("This account does not have a valid recovery email configured.")
                     else:
                         code = generate_recovery_code()
-                        dest_email = rec_email_override.strip() or target_acct.email
+                        dest_email = target_acct.email.strip()
                         st.session_state.recovery_pending = {
                             "username": target_acct.username,
                             "email": dest_email,
                             "code": code,
+                            "expires_at": time.time() + 600,
+                            "attempts": 0,
                         }
                         ok_sent, send_msg = send_resend_recovery_email(
                             api_key=active_resend_key,
@@ -965,8 +1319,10 @@ def _render_login_portal() -> None:
                             code=code,
                         )
                         if ok_sent:
+                            local_part, _, domain_part = dest_email.partition("@")
+                            masked = f"{local_part[:1]}***@{domain_part}" if local_part else dest_email
                             st.markdown(
-                                f"<div class='info-strip'>✅ {html.escape(send_msg)}</div>",
+                                f"<div class='info-strip'>✅ Recovery code for <strong>@{html.escape(target_acct.username)}</strong> sent to <strong>{html.escape(masked)}</strong> (valid for 10 minutes).</div>",
                                 unsafe_allow_html=True,
                             )
                         else:
@@ -984,23 +1340,31 @@ def _render_login_portal() -> None:
                         key="rec_new_password_input",
                     )
                     if st.button("🔐 Reset Password", type="primary", use_container_width=True):
-                        expected_code = str(pending.get("code", ""))
-                        if expected_code and hmac.compare_digest(entered_code.strip(), expected_code):
-                            ok_rst, rst_msg = reset_user_password(
-                                st.session_state.users,
-                                str(pending["username"]),
-                                new_reset_pwd,
-                            )
-                            if ok_rst:
-                                st.session_state.recovery_pending = None
-                                st.markdown(
-                                    f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
-                                    unsafe_allow_html=True,
-                                )
-                            else:
-                                st.error(rst_msg)
+                        if time.time() > float(pending.get("expires_at", 0)):
+                            st.session_state.recovery_pending = None
+                            st.error("Recovery code has expired. Please request a new code.")
+                        elif int(pending.get("attempts", 0)) >= 5:
+                            st.session_state.recovery_pending = None
+                            st.error("Too many failed attempts. Please request a new recovery code.")
                         else:
-                            st.error("Invalid 6-digit code.")
+                            expected_code = str(pending.get("code", ""))
+                            if expected_code and hmac.compare_digest(entered_code.strip(), expected_code):
+                                ok_rst, rst_msg = reset_user_password(
+                                    st.session_state.users,
+                                    str(pending["username"]),
+                                    new_reset_pwd,
+                                )
+                                if ok_rst:
+                                    st.session_state.recovery_pending = None
+                                    st.markdown(
+                                        f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
+                                        unsafe_allow_html=True,
+                                    )
+                                else:
+                                    st.error(rst_msg)
+                            else:
+                                pending["attempts"] = int(pending.get("attempts", 0)) + 1
+                                st.error("Invalid 6-digit code.")
     else:
         with _card_container():
             rcol1, rcol2 = st.columns(2)
@@ -1198,18 +1562,24 @@ def main() -> None:
     custom_advisor_remark = str(active_rec.get("custom_remarks", ""))
 
     # Full-Width Clean Top Header Card
+    role_detail = (
+        f"{current_user.role} • {current_user.teaching_subject}"
+        if is_teacher
+        else current_user.role
+    )
     st.markdown(
         f"<div class='simple-header'>"
         f"<p class='simple-title'>🎓 {html.escape(student_name)}</p>"
-        f"<p class='simple-meta'>"
-        f"Role: <strong>{html.escape(current_user.role)}</strong> &bull; "
-        f"ID: <strong>{html.escape(student_id)}</strong> &bull; "
-        f"{html.escape(grade_level)} &bull; {html.escape(school_name)}"
-        f"</p></div>",
+        f"<div class='simple-meta'>"
+        f"<span class='meta-chip meta-chip-role'>{html.escape(role_detail)}</span>"
+        f"<span class='meta-chip'>ID: {html.escape(student_id)}</span>"
+        f"<span class='meta-chip'>{html.escape(grade_level)}</span>"
+        f"<span class='meta-chip'>{html.escape(school_name)}</span>"
+        f"</div></div>",
         unsafe_allow_html=True,
     )
 
-    # Top Navigation Bar (Administrator gets separate Student Section & Teacher Section pages)
+    # Top Navigation Bar (Administrator gets separate Student & Teacher pages; Students/Teachers get Messages)
     if is_admin:
         nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.8, 1.8, 1.8, 1.2])
         with nav_col1:
@@ -1242,10 +1612,28 @@ def main() -> None:
                 _logout_user()
                 st.rerun()
     else:
-        nav_col1, nav_col2, nav_col3 = st.columns([2.2, 2.2, 1.2])
+        if is_teacher:
+            my_msg_count = sum(
+                1
+                for m in st.session_state.messages
+                if str(m.get("teacher_username", "")).lower() == current_user.username.lower()
+            )
+            grades_nav_label = f"📝 {current_user.teaching_subject} Class"
+            report_nav_label = "📄 Class Report"
+        else:
+            my_msg_count = sum(
+                1
+                for m in st.session_state.messages
+                if str(m.get("student_id", "")) == current_user.student_id
+            )
+            grades_nav_label = "📝 Subjects & Grades"
+            report_nav_label = "🎓 Transcript"
+        msg_nav_label = f"💬 Messages ({my_msg_count})" if my_msg_count else "💬 Messages"
+
+        nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.9, 1.7, 1.8, 1.2])
         with nav_col1:
             if st.button(
-                "📝 Subjects & Grades",
+                grades_nav_label,
                 type="primary" if st.session_state.active_page == "marks" else "secondary",
                 use_container_width=True,
             ):
@@ -1253,7 +1641,7 @@ def main() -> None:
                 st.rerun()
         with nav_col2:
             if st.button(
-                "🎓 Transcript",
+                report_nav_label,
                 type="primary" if st.session_state.active_page == "report" else "secondary",
                 use_container_width=True,
             ):
@@ -1261,6 +1649,14 @@ def main() -> None:
                 st.session_state.show_report = True
                 st.rerun()
         with nav_col3:
+            if st.button(
+                msg_nav_label,
+                type="primary" if st.session_state.active_page == "messages" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "messages"
+                st.rerun()
+        with nav_col4:
             if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
                 _logout_user()
                 st.rerun()
@@ -1279,19 +1675,31 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
             with st.expander("👥 Manage User Accounts"):
-                del_target = st.selectbox(
-                    "Remove User Account",
-                    options=[u for u in st.session_state.users if u != current_user.username],
-                    key="admin_del_user_select",
-                )
-                if st.button("🗑️ Delete Account", use_container_width=True):
-                    ok, msg = delete_user_account(
-                        st.session_state.users, del_target, current_user.username
+                deletable_users = [u for u in st.session_state.users if u != current_user.username]
+                if not deletable_users:
+                    st.caption("No other user accounts available to remove.")
+                else:
+                    del_target = st.selectbox(
+                        "Remove User Account",
+                        options=deletable_users,
+                        key="admin_del_user_select",
                     )
-                    if ok:
-                        st.rerun()
-                    else:
-                        st.error(msg)
+                    if st.button("🗑️ Delete Account", use_container_width=True):
+                        ok, msg = delete_user_account(
+                            st.session_state.users,
+                            del_target,
+                            current_user.username,
+                            roster=st.session_state.roster,
+                        )
+                        if ok:
+                            if (
+                                st.session_state.active_student_id not in st.session_state.roster
+                                and st.session_state.roster
+                            ):
+                                _load_student_from_roster(next(iter(st.session_state.roster)))
+                            st.rerun()
+                        else:
+                            st.error(msg)
         return
 
     # Teacher / Admin Student Selector (Only shown on Student pages)
@@ -1338,23 +1746,10 @@ def main() -> None:
                 chosen_sid = chosen_label.split(" — ")[0]
             with scol2:
                 st.write("")
-                if st.button("📂 Load Student", use_container_width=True):
-                    _load_student_from_roster(chosen_sid)
-                    st.rerun()
-
-    # Identify lowest-percentage subject for "Remove Lowest Grade"
-    lowest_row = None
-    graded_rows = [r for r in st.session_state.subjects if not _is_ungraded(r)]
-    if len(graded_rows) > 1:
-        lowest_row = min(
-            graded_rows,
-            key=lambda r: (float(r["marks"]) / max(float(r["max_marks"]), 1.0)) * 100.0,
-        )
-    dropped_id = (
-        int(lowest_row["id"])
-        if st.session_state.drop_lowest_grade and lowest_row is not None
-        else None
-    )
+                load_clicked = st.button("📂 Load Student", use_container_width=True)
+            if load_clicked or chosen_sid != st.session_state.active_student_id:
+                _load_student_from_roster(chosen_sid)
+                st.rerun()
 
     target_sid = (
         current_user.student_id
@@ -1362,26 +1757,293 @@ def main() -> None:
         else st.session_state.active_student_id
     )
     student_rec = st.session_state.roster.get(target_sid, {})
-    saved_electives = student_rec.get("electives", ["Computer Science", "Art & Design"])
-    cur_e1 = (
-        str(saved_electives[0])
-        if isinstance(saved_electives, (list, tuple)) and len(saved_electives) >= 1
-        else "Computer Science"
+
+    # Apply per-subject lowest assignment drop simulation (never mutates persisted roster)
+    active_drop_subject = None if is_teacher else st.session_state.drop_subject_low_grade
+    effective_all_subjects, dropped_assign_info = _apply_subject_low_grade_drop(
+        st.session_state.subjects,
+        active_drop_subject,
     )
-    cur_e2 = (
-        str(saved_electives[1])
-        if isinstance(saved_electives, (list, tuple)) and len(saved_electives) >= 2
-        else "Art & Design"
+
+    # Teachers ONLY see grades/assignments for their own assigned class
+    if is_teacher:
+        teacher_subj_key = current_user.teaching_subject.strip().lower()
+        visible_subjects = [
+            r for r in effective_all_subjects
+            if str(r.get("name", "")).strip().lower() == teacher_subj_key
+        ]
+    else:
+        visible_subjects = effective_all_subjects
+
+    # Identify lowest-percentage subject for "Remove Lowest Grade" (Students & Admins)
+    lowest_row = None
+    graded_rows = [r for r in visible_subjects if not _is_ungraded(r)]
+    if not is_teacher and len(graded_rows) > 1:
+        lowest_row = min(
+            graded_rows,
+            key=lambda r: (float(r["marks"]) / max(float(r["max_marks"]), 1.0)) * 100.0,
+        )
+    dropped_id = (
+        int(lowest_row["id"])
+        if (not is_teacher and st.session_state.drop_lowest_grade and lowest_row is not None)
+        else None
     )
+    is_simulating_drop = bool(
+        (not is_teacher and st.session_state.drop_lowest_grade and lowest_row is not None)
+        or dropped_assign_info is not None
+    )
+
+    # Subjects eligible for per-subject lowest assignment removal (2+ assignments)
+    droppable_assign_subjects = [
+        str(r["name"])
+        for r in st.session_state.subjects
+        if isinstance(r.get("assignments"), list) and len(r["assignments"]) >= 2  # type: ignore[arg-type]
+    ]
+
+    # =========================================================================
+    # PAGE 3: STUDENT <-> TEACHER MESSAGES
+    # =========================================================================
+    if not is_admin and st.session_state.active_page == "messages":
+        with _card_container():
+            if is_teacher:
+                t_subj = current_user.teaching_subject
+                st.markdown(f"### 💬 {html.escape(t_subj)} — Student Messages")
+                # Find this student's grade in the teacher's class only
+                t_row = visible_subjects[0] if visible_subjects else None
+                if t_row is not None and not _is_ungraded(t_row):
+                    t_pct = round(
+                        (float(t_row["marks"]) / max(float(t_row.get("max_marks", 100.0)), 1.0)) * 100.0,
+                        2,
+                    )
+                    t_letter, _ = get_letter_grade_and_gpa(
+                        t_pct, passing_percentage=float(passing_percentage), scale=scale
+                    )
+                    st.markdown(
+                        f"<div class='info-strip'>Chatting with <strong>{html.escape(student_name)}</strong> "
+                        f"about <strong>{html.escape(t_subj)}</strong> &bull; Current Class Grade: "
+                        f"<strong>{t_pct:.1f}% ({html.escape(t_letter)})</strong></div>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    st.markdown(
+                        f"<div class='info-strip'>Chatting with <strong>{html.escape(student_name)}</strong> "
+                        f"about <strong>{html.escape(t_subj)}</strong> (No grade posted yet)</div>",
+                        unsafe_allow_html=True,
+                    )
+
+                thread = get_conversation_messages(
+                    st.session_state.messages,
+                    student_id=target_sid,
+                    subject=t_subj,
+                    teacher_username=current_user.username,
+                )
+                st.markdown(_render_chat_thread_html(thread, ROLE_TEACHER), unsafe_allow_html=True)
+
+                reply_text = st.text_input(
+                    f"Reply to {student_name} about {t_subj}",
+                    placeholder="Write feedback, study tips, or office hours info...",
+                    key=f"teacher_msg_input_{target_sid}",
+                )
+                if st.button("📨 Send Reply", type="primary", use_container_width=True):
+                    s_uname = str(student_rec.get("username", target_sid))
+                    _, err = add_portal_message(
+                        st.session_state.messages,
+                        student_id=target_sid,
+                        student_name=student_name,
+                        student_username=s_uname,
+                        teacher_username=current_user.username,
+                        teacher_name=current_user.full_name,
+                        subject=t_subj,
+                        sender_role=ROLE_TEACHER,
+                        sender_name=current_user.full_name,
+                        body=reply_text,
+                        users=st.session_state.users,
+                        roster=st.session_state.roster,
+                    )
+                    if err:
+                        st.warning(err)
+                    else:
+                        st.rerun()
+            else:
+                st.markdown("### 💬 Message Your Teachers")
+                bad_subjects = _find_bad_grade_subjects(
+                    st.session_state.subjects,
+                    passing_percentage=float(passing_percentage),
+                )
+                if bad_subjects:
+                    top_bad = bad_subjects[0]
+                    rec_t = find_teacher_for_student_subject(
+                        st.session_state.users,
+                        school_name=school_name,
+                        grade_level=grade_level,
+                        subject_name=str(top_bad["name"]),
+                    )
+                    rec_t_label = rec_t.full_name if rec_t else f"your {top_bad['name']} teacher"
+                    sev = "failing" if top_bad["failing"] else "low"
+                    strip_cls = "alert-strip" if top_bad["failing"] else "warn-strip"
+                    st.markdown(
+                        f"<div class='{strip_cls}'>"
+                        f"💡 <strong>Recommended:</strong> Your <strong>{html.escape(str(top_bad['name']))}</strong> "
+                        f"grade is currently <strong>{float(top_bad['percentage']):.1f}%</strong> ({sev}). "
+                        f"We recommend messaging <strong>{html.escape(rec_t_label)}</strong> to ask how you can improve!"
+                        f"</div>",
+                        unsafe_allow_html=True,
+                    )
+
+                all_subj_names = [str(r["name"]) for r in st.session_state.subjects]
+                if not all_subj_names:
+                    st.caption("No subjects on your schedule yet.")
+                else:
+                    default_subj = st.session_state.msg_selected_subject
+                    if default_subj not in all_subj_names:
+                        default_subj = str(bad_subjects[0]["name"]) if bad_subjects else all_subj_names[0]
+                    default_idx = all_subj_names.index(default_subj)
+
+                    chosen_msg_subj = st.selectbox(
+                        "Select Subject / Class",
+                        options=all_subj_names,
+                        index=default_idx,
+                        key=f"student_msg_subj_select_{current_user.username}",
+                    )
+                    st.session_state.msg_selected_subject = chosen_msg_subj
+
+                    assigned_teacher = find_teacher_for_student_subject(
+                        st.session_state.users,
+                        school_name=school_name,
+                        grade_level=grade_level,
+                        subject_name=chosen_msg_subj,
+                    )
+                    subj_row_match = next(
+                        (r for r in st.session_state.subjects if str(r["name"]) == chosen_msg_subj),
+                        None,
+                    )
+                    grade_blurb = ""
+                    if subj_row_match is not None and not _is_ungraded(subj_row_match):
+                        sp = round(
+                            (float(subj_row_match["marks"]) / max(float(subj_row_match.get("max_marks", 100.0)), 1.0)) * 100.0,
+                            1,
+                        )
+                        sl, _ = get_letter_grade_and_gpa(
+                            sp, passing_percentage=float(passing_percentage), scale=scale
+                        )
+                        grade_blurb = f" &bull; Current Grade: <strong>{sp:.1f}% ({html.escape(sl)})</strong>"
+
+                    if assigned_teacher is None:
+                        st.markdown(
+                            f"<div class='warn-strip'>No teacher account is currently assigned to "
+                            f"<strong>{html.escape(chosen_msg_subj)}</strong>. You can still send a note to the "
+                            f"Academic Office below.{grade_blurb}</div>",
+                            unsafe_allow_html=True,
+                        )
+                        t_uname = "admin"
+                        t_name = "Academic Office"
+                    else:
+                        st.markdown(
+                            f"<div class='info-strip'>👩‍🏫 Teacher: <strong>{html.escape(assigned_teacher.full_name)}</strong> "
+                            f"({html.escape(chosen_msg_subj)}){grade_blurb}</div>",
+                            unsafe_allow_html=True,
+                        )
+                        t_uname = assigned_teacher.username
+                        t_name = assigned_teacher.full_name
+
+                    thread = get_conversation_messages(
+                        st.session_state.messages,
+                        student_id=current_user.student_id,
+                        subject=chosen_msg_subj,
+                        teacher_username=t_uname,
+                    )
+                    st.markdown(_render_chat_thread_html(thread, ROLE_STUDENT), unsafe_allow_html=True)
+
+                    draft_default = st.session_state.msg_draft_body or ""
+                    student_msg_text = st.text_input(
+                        f"Message to {t_name}",
+                        value=draft_default,
+                        placeholder=f"Hi {t_name}, could we talk about my {chosen_msg_subj} grade?",
+                        key=f"student_msg_input_{current_user.username}_{chosen_msg_subj}",
+                    )
+                    if st.button(f"📨 Send Message to {t_name}", type="primary", use_container_width=True):
+                        _, err = add_portal_message(
+                            st.session_state.messages,
+                            student_id=current_user.student_id,
+                            student_name=current_user.full_name,
+                            student_username=current_user.username,
+                            teacher_username=t_uname,
+                            teacher_name=t_name,
+                            subject=chosen_msg_subj,
+                            sender_role=ROLE_STUDENT,
+                            sender_name=current_user.full_name,
+                            body=student_msg_text,
+                            users=st.session_state.users,
+                            roster=st.session_state.roster,
+                        )
+                        if err:
+                            st.warning(err)
+                        else:
+                            st.session_state.msg_draft_body = ""
+                            st.rerun()
+        return
 
     # =========================================================================
     # PAGE 1: SUBJECTS & GRADES
     # =========================================================================
     if st.session_state.active_page == "marks":
+        # Smart Bad-Grade Teacher Check-In Recommendation (Students only)
+        if current_user.role == ROLE_STUDENT:
+            bad_subjects = _find_bad_grade_subjects(
+                st.session_state.subjects,
+                passing_percentage=float(passing_percentage),
+            )
+            if bad_subjects:
+                worst = bad_subjects[0]
+                worst_name = str(worst["name"])
+                worst_pct = float(worst["percentage"])
+                worst_letter, _ = get_letter_grade_and_gpa(
+                    worst_pct, passing_percentage=float(passing_percentage), scale=scale
+                )
+                rec_teacher = find_teacher_for_student_subject(
+                    st.session_state.users,
+                    school_name=school_name,
+                    grade_level=grade_level,
+                    subject_name=worst_name,
+                )
+                teacher_label = rec_teacher.full_name if rec_teacher else f"your {worst_name} teacher"
+                strip_cls = "alert-strip" if worst["failing"] else "warn-strip"
+                status_word = "failing" if worst["failing"] else "needs attention"
+                extra_count = len(bad_subjects) - 1
+                extra_note = (
+                    f" (+{extra_count} other subject{'s' if extra_count > 1 else ''} below 75%)"
+                    if extra_count > 0
+                    else ""
+                )
+                st.markdown(
+                    f"<div class='{strip_cls}'>"
+                    f"💬 <strong>Teacher Check-In Recommended:</strong> Your <strong>{html.escape(worst_name)}</strong> "
+                    f"grade is <strong>{worst_pct:.1f}% ({html.escape(worst_letter)})</strong> ({status_word}){extra_note}. "
+                    f"We recommend messaging <strong>{html.escape(teacher_label)}</strong> to discuss your grade and next steps."
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"💬 Message {teacher_label} about {worst_name}",
+                    key="rec_msg_teacher_btn",
+                    use_container_width=True,
+                ):
+                    st.session_state.msg_selected_subject = worst_name
+                    st.session_state.msg_draft_body = (
+                        f"Hi {teacher_label}, I noticed my {worst_name} grade is {worst_pct:.1f}%. "
+                        f"Could we talk about how I can improve?"
+                    )
+                    st.session_state.active_page = "messages"
+                    st.rerun()
+
         with _card_container():
             if is_teacher:
                 teacher_subj = current_user.teaching_subject
-                st.caption(f"👩‍🏫 **Your Subject: {teacher_subj}** — Add an assignment score (/ 100) below:")
+                st.markdown(
+                    f"<div class='info-strip'>👩‍🏫 <strong>Private Class View ({html.escape(teacher_subj)})</strong> — "
+                    f"Only grades and assignments for your class are visible here.</div>",
+                    unsafe_allow_html=True,
+                )
                 ac1, ac2, ac3 = st.columns([3.0, 1.5, 1.5])
                 with ac1:
                     new_assign_title = st.text_input(
@@ -1401,12 +2063,14 @@ def main() -> None:
                 with ac3:
                     st.write("")
                     if st.button(f"➕ Add to {teacher_subj}", type="primary", use_container_width=True):
+                        matched_subj = False
                         for r in st.session_state.subjects:
                             if str(r["name"]).strip().lower() == teacher_subj.strip().lower():
                                 assigns = list(r.get("assignments") or [])  # type: ignore[arg-type]
+                                next_aid = max((int(a.get("id", 0)) for a in assigns), default=0) + 1
                                 assigns.append(
                                     {
-                                        "id": len(assigns) + 1,
+                                        "id": next_aid,
                                         "title": f"{teacher_subj} — {new_assign_title.strip() or 'Assignment'}",
                                         "score": float(new_assign_score),
                                     }
@@ -1417,37 +2081,71 @@ def main() -> None:
                                     sum(float(a["score"]) for a in assigns) / len(assigns),
                                     2,
                                 )
+                                matched_subj = True
                                 break
-                        if target_sid in st.session_state.roster:
-                            st.session_state.roster[target_sid]["subjects"] = [
-                                dict(r) for r in st.session_state.subjects
-                            ]
-                            save_persistent_portal_data(st.session_state.users, st.session_state.roster)
-                        st.rerun()
+                        if not matched_subj:
+                            st.warning(f"Subject '{teacher_subj}' was not found on this student's schedule.")
+                        else:
+                            if target_sid in st.session_state.roster:
+                                st.session_state.roster[target_sid]["subjects"] = copy.deepcopy(
+                                    st.session_state.subjects
+                                )
+                                save_persistent_portal_data(
+                                    st.session_state.users,
+                                    st.session_state.roster,
+                                    messages=st.session_state.messages,
+                                )
+                            st.rerun()
+
+            if dropped_assign_info is not None:
+                st.markdown(
+                    f"<div class='warn-strip'>"
+                    f"🧪 <strong>What-If Active:</strong> Temporarily removed lowest assignment in "
+                    f"<strong>{html.escape(str(dropped_assign_info['subject']))}</strong> "
+                    f"(<em>{html.escape(str(dropped_assign_info['title']))}</em> — {float(dropped_assign_info['score']):g}/100). "
+                    f"Class average: <strong>{float(dropped_assign_info['old_avg']):.1f}% → {float(dropped_assign_info['new_avg']):.1f}%</strong>."
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
 
             st.markdown(
                 _render_subjects_table_html(
-                    st.session_state.subjects,
+                    visible_subjects,
                     passing_percentage=float(passing_percentage),
                     scale=scale,
                     drop_lowest_id=dropped_id,
                     highlight_subject=current_user.teaching_subject if is_teacher else None,
+                    require_all_subjects_pass=require_all_subjects_pass,
                 ),
                 unsafe_allow_html=True,
             )
 
-            # 1. Per-Subject Assignment Dropdowns (click a subject to see its assignments)
-            for s_row in st.session_state.subjects:
+            # 1. Assignments by Subject (tucked inside one collapsed box; teachers see only their class)
+            subj_rows_by_label: dict[str, dict[str, object]] = {}
+            for s_row in visible_subjects:
                 s_name = str(s_row["name"])
-                s_assigns = s_row.get("assignments")
                 if _is_ungraded(s_row):
-                    head = f"📘 {s_name} — -"
+                    s_label = f"{s_name} — -"
                 else:
+                    s_max = max(float(s_row.get("max_marks", 100.0)), 1.0)
+                    s_pct = (float(s_row["marks"]) / s_max) * 100.0
                     s_letter, _ = get_letter_grade_and_gpa(
-                        float(s_row["marks"]), passing_percentage=float(passing_percentage), scale=scale
+                        s_pct, passing_percentage=float(passing_percentage), scale=scale
                     )
-                    head = f"📘 {s_name} — {float(s_row['marks']):.1f}% ({s_letter})"
-                with st.expander(head):
+                    s_label = f"{s_name} — {s_pct:.1f}% ({s_letter})"
+                subj_rows_by_label[s_label] = s_row
+            with st.expander("📋 View Assignments"):
+                if not subj_rows_by_label:
+                    st.caption("No subjects available.")
+                else:
+                    chosen_subj_label = st.selectbox(
+                        "Subject",
+                        options=list(subj_rows_by_label.keys()),
+                        key=f"assign_view_subject_{target_sid}",
+                    )
+                    s_row = subj_rows_by_label[chosen_subj_label]
+                    s_name = str(s_row["name"])
+                    s_assigns = s_row.get("assignments")
                     if isinstance(s_assigns, list) and s_assigns:
                         a_rows = "".join(
                             f"<tr><td>{html.escape(str(a.get('title', 'Assignment')).split(' — ', 1)[-1])}</td>"
@@ -1461,21 +2159,30 @@ def main() -> None:
                             unsafe_allow_html=True,
                         )
                         if is_teacher and s_name.strip().lower() == current_user.teaching_subject.strip().lower():
-                            if st.button(f"↩️ Remove Last {s_name} Assignment", key=f"pop_assign_{s_row['id']}"):
-                                s_assigns.pop()
-                                s_row["assignments"] = s_assigns
-                                s_row["marks"] = (
-                                    round(sum(float(a["score"]) for a in s_assigns) / len(s_assigns), 2)
-                                    if s_assigns
-                                    else 100.0
-                                )
-                                if not s_assigns:
-                                    s_row["graded"] = False
+                            if st.button(f"↩️ Remove Last {s_name} Assignment", key=f"pop_assign_{target_sid}_{s_row['id']}"):
+                                for orig_row in st.session_state.subjects:
+                                    if str(orig_row["name"]).strip().lower() == s_name.strip().lower():
+                                        orig_assigns = list(orig_row.get("assignments") or [])  # type: ignore[arg-type]
+                                        if orig_assigns:
+                                            orig_assigns.pop()
+                                        orig_row["assignments"] = orig_assigns
+                                        orig_row["marks"] = (
+                                            round(sum(float(a["score"]) for a in orig_assigns) / len(orig_assigns), 2)
+                                            if orig_assigns
+                                            else 100.0
+                                        )
+                                        if not orig_assigns:
+                                            orig_row["graded"] = False
+                                        break
                                 if target_sid in st.session_state.roster:
-                                    st.session_state.roster[target_sid]["subjects"] = [
-                                        dict(r) for r in st.session_state.subjects
-                                    ]
-                                    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
+                                    st.session_state.roster[target_sid]["subjects"] = copy.deepcopy(
+                                        st.session_state.subjects
+                                    )
+                                    save_persistent_portal_data(
+                                        st.session_state.users,
+                                        st.session_state.roster,
+                                        messages=st.session_state.messages,
+                                    )
                                 st.rerun()
                     elif _is_ungraded(s_row):
                         st.caption("No assignments have been entered yet.")
@@ -1484,43 +2191,99 @@ def main() -> None:
 
             # 2. "What Grade Do I Need on My Next Assignment?" Target Calculator
             with st.expander("🎯 What Score Do I Need on My Next Assignment?"):
-                calc_c1, calc_c2 = st.columns(2)
-                subj_options = [str(r["name"]) for r in st.session_state.subjects]
-                with calc_c1:
-                    goal_subj_name = st.selectbox(
-                        "Choose Subject",
-                        options=subj_options,
-                        key="goal_calc_subj",
+                subj_options = [str(r["name"]) for r in visible_subjects]
+                if not subj_options:
+                    st.caption("No subjects available.")
+                else:
+                    calc_c1, calc_c2 = st.columns(2)
+                    with calc_c1:
+                        goal_subj_name = st.selectbox(
+                            "Choose Subject",
+                            options=subj_options,
+                            key=f"goal_calc_subj_{target_sid}",
+                        )
+                    with calc_c2:
+                        goal_target_pct = st.number_input(
+                            "Target Subject Average (%)",
+                            min_value=50.0,
+                            max_value=100.0,
+                            value=90.0,
+                            step=1.0,
+                            key=f"goal_calc_target_{target_sid}",
+                        )
+                    matched_goal_row = next(
+                        (r for r in visible_subjects if str(r["name"]) == goal_subj_name),
+                        None,
                     )
-                with calc_c2:
-                    goal_target_pct = st.number_input(
-                        "Target Subject Average (%)",
-                        min_value=50.0,
-                        max_value=100.0,
-                        value=90.0,
-                        step=1.0,
-                        key="goal_calc_target",
-                    )
-                matched_goal_row = next(
-                    (r for r in st.session_state.subjects if str(r["name"]) == goal_subj_name),
-                    None,
-                )
-                if matched_goal_row is not None:
-                    raw_assigns = matched_goal_row.get("assignments")
-                    curr_scores = (
-                        [float(a["score"]) for a in raw_assigns]
-                        if isinstance(raw_assigns, list) and raw_assigns
-                        else ([] if _is_ungraded(matched_goal_row) else [float(matched_goal_row["marks"])])
-                    )
-                    needed_score = calculate_needed_next_score(curr_scores, float(goal_target_pct))
-                    if needed_score <= 0:
-                        st.caption(f"✅ You already have enough points to stay at **{goal_target_pct:g}%** even with **0 / 100** on the next assignment!")
-                    elif needed_score <= 100:
-                        st.caption(f"🎯 You need **{needed_score:.1f} / 100** on your next **{goal_subj_name}** assignment to reach a **{goal_target_pct:g}%** average.")
-                    else:
-                        st.caption(f"⚠️ You would need **{needed_score:.1f} / 100** on a single assignment — it will take multiple high-scoring assignments to reach **{goal_target_pct:g}%**.")
+                    if matched_goal_row is not None:
+                        raw_assigns = matched_goal_row.get("assignments")
+                        curr_scores = (
+                            [float(a["score"]) for a in raw_assigns]
+                            if isinstance(raw_assigns, list) and raw_assigns
+                            else ([] if _is_ungraded(matched_goal_row) else [float(matched_goal_row["marks"])])
+                        )
+                        needed_score = calculate_needed_next_score(curr_scores, float(goal_target_pct))
+                        if needed_score <= 0:
+                            st.caption(f"✅ You already have enough points to stay at **{goal_target_pct:g}%** even with **0 / 100** on the next assignment!")
+                        elif needed_score <= 100:
+                            st.caption(f"🎯 You need **{needed_score:.1f} / 100** on your next **{goal_subj_name}** assignment to reach a **{goal_target_pct:g}%** average.")
+                        else:
+                            st.caption(f"⚠️ You would need **{needed_score:.1f} / 100** on a single assignment — it will take multiple high-scoring assignments to reach **{goal_target_pct:g}%**.")
 
-            # 3. Teacher Attendance / Absences Editor
+            # 3. What-If Grade Simulator (Remove a specific subject's low grade OR overall lowest subject)
+            if not is_teacher and (lowest_row is not None or droppable_assign_subjects):
+                with st.expander("🧪 What-If Simulator — Remove a Low Grade", expanded=is_simulating_drop):
+                    st.caption(
+                        "Preview how dropping a low grade affects your GPA and Report Card. "
+                        "Official transcript download & email are locked while a simulation is active."
+                    )
+                    if droppable_assign_subjects:
+                        sim_c1, sim_c2 = st.columns([2.6, 1.8])
+                        with sim_c1:
+                            sim_subj_choice = st.selectbox(
+                                "Drop Lowest Assignment in Specific Subject",
+                                options=droppable_assign_subjects,
+                                key=f"sim_drop_subj_select_{target_sid}",
+                            )
+                        with sim_c2:
+                            st.write("")
+                            if dropped_assign_info is not None and dropped_assign_info["subject"] == sim_subj_choice:
+                                if st.button(
+                                    f"🔄 Restore {sim_subj_choice} Grade",
+                                    key="restore_subj_low_marks",
+                                    use_container_width=True,
+                                ):
+                                    st.session_state.drop_subject_low_grade = None
+                                    st.rerun()
+                            else:
+                                if st.button(
+                                    f"📉 Drop {sim_subj_choice} Low Grade",
+                                    key="drop_subj_low_marks",
+                                    use_container_width=True,
+                                ):
+                                    st.session_state.drop_subject_low_grade = sim_subj_choice
+                                    st.rerun()
+
+                    if lowest_row is not None:
+                        low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
+                        if not st.session_state.drop_lowest_grade:
+                            if st.button(
+                                f"📉 Remove Overall Lowest Subject ({lowest_row['name']} — {low_pct:.1f}%)",
+                                use_container_width=True,
+                            ):
+                                st.session_state.drop_lowest_grade = True
+                                st.session_state.show_report = True
+                                st.session_state.active_page = "report"
+                                st.rerun()
+                        else:
+                            if st.button(
+                                f"🔄 Restore Overall Lowest Subject ({lowest_row['name']})",
+                                use_container_width=True,
+                            ):
+                                st.session_state.drop_lowest_grade = False
+                                st.rerun()
+
+            # 4. Teacher Attendance / Absences Editor
             if is_teacher:
                 with st.expander("📅 Update Student Attendance (Days Present / Absent / Tardy)"):
                     att_rec = dict(student_rec.get("attendance") or {"present": 44, "absent": 0, "tardy": 0})  # type: ignore[arg-type]
@@ -1532,7 +2295,7 @@ def main() -> None:
                             max_value=200,
                             value=int(att_rec.get("present", 44)),
                             step=1,
-                            key="att_present_input",
+                            key=f"att_present_{target_sid}",
                         )
                     with at_c2:
                         att_absent = st.number_input(
@@ -1541,7 +2304,7 @@ def main() -> None:
                             max_value=200,
                             value=int(att_rec.get("absent", 0)),
                             step=1,
-                            key="att_absent_input",
+                            key=f"att_absent_{target_sid}",
                         )
                     with at_c3:
                         att_tardy = st.number_input(
@@ -1550,36 +2313,26 @@ def main() -> None:
                             max_value=200,
                             value=int(att_rec.get("tardy", 0)),
                             step=1,
-                            key="att_tardy_input",
+                            key=f"att_tardy_{target_sid}",
                         )
-                    if target_sid in st.session_state.roster:
-                        st.session_state.roster[target_sid]["attendance"] = {
-                            "present": int(att_present),
-                            "absent": int(att_absent),
-                            "tardy": int(att_tardy),
-                        }
+                    new_att = {
+                        "present": int(att_present),
+                        "absent": int(att_absent),
+                        "tardy": int(att_tardy),
+                    }
+                    if target_sid in st.session_state.roster and new_att != att_rec:
+                        st.session_state.roster[target_sid]["attendance"] = new_att
+                        save_persistent_portal_data(
+                            st.session_state.users,
+                            st.session_state.roster,
+                            messages=st.session_state.messages,
+                        )
 
-            if lowest_row is not None:
-                low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
-                if not st.session_state.drop_lowest_grade:
-                    if st.button(
-                        f"📉 Remove Lowest Grade ({lowest_row['name']} — {low_pct:.1f}%) to See Result",
-                        use_container_width=True,
-                    ):
-                        st.session_state.drop_lowest_grade = True
-                        st.session_state.show_report = True
-                        st.session_state.active_page = "report"
-                        st.rerun()
-                else:
-                    if st.button(
-                        f"🔄 Restore Lowest Grade ({lowest_row['name']})",
-                        use_container_width=True,
-                    ):
-                        st.session_state.drop_lowest_grade = False
-                        st.rerun()
-
+            st.write("")
             if st.button(
-                "🎓 Calculate Grades & Generate Report Card",
+                f"📄 Generate {current_user.teaching_subject} Class Report"
+                if is_teacher
+                else "🎓 Calculate Grades & Generate Report Card",
                 type="primary",
                 use_container_width=True,
             ):
@@ -1591,33 +2344,55 @@ def main() -> None:
     # PAGE 2: OFFICIAL REPORT CARD
     # =========================================================================
     if st.session_state.active_page == "report":
-        active_rows = [r for r in st.session_state.subjects if not _is_ungraded(r)]
+        active_rows = [r for r in visible_subjects if not _is_ungraded(r)]
         if not active_rows:
             with _card_container():
                 st.markdown(
-                    "<div class='info-strip'>📭 No grades have been entered yet — the transcript will appear once a teacher adds an assignment score.</div>",
+                    "<div class='info-strip'>📭 No grades have been entered yet — the report will appear once a teacher adds an assignment score.</div>",
                     unsafe_allow_html=True,
                 )
             return
-        if st.session_state.drop_lowest_grade and lowest_row is not None and len(active_rows) > 1:
-            active_rows = [r for r in active_rows if int(r["id"]) != int(lowest_row["id"])]
-            low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
-            st.markdown(
-                f"<div class='info-strip'>📉 Dropped lowest grade: "
-                f"<strong>{html.escape(str(lowest_row['name']))}</strong> ({low_pct:.1f}%)</div>",
-                unsafe_allow_html=True,
-            )
-            if st.button(f"🔄 Restore Lowest Grade ({lowest_row['name']})", use_container_width=True):
-                st.session_state.drop_lowest_grade = False
-                st.rerun()
-        elif lowest_row is not None:
-            low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
-            if st.button(
-                f"📉 Remove Lowest Grade ({lowest_row['name']} — {low_pct:.1f}%) to See Result",
-                use_container_width=True,
-            ):
-                st.session_state.drop_lowest_grade = True
-                st.rerun()
+
+        if not is_teacher:
+            if dropped_assign_info is not None:
+                st.markdown(
+                    f"<div class='warn-strip'>🧪 Dropped lowest assignment in "
+                    f"<strong>{html.escape(str(dropped_assign_info['subject']))}</strong>: "
+                    f"<em>{html.escape(str(dropped_assign_info['title']))}</em> ({float(dropped_assign_info['score']):g}/100)</div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"🔄 Restore {dropped_assign_info['subject']} Lowest Assignment",
+                    key="restore_subj_low_report",
+                    use_container_width=True,
+                ):
+                    st.session_state.drop_subject_low_grade = None
+                    st.rerun()
+
+            if st.session_state.drop_lowest_grade and lowest_row is not None and len(active_rows) > 1:
+                active_rows = [r for r in active_rows if int(r["id"]) != int(lowest_row["id"])]
+                low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
+                st.markdown(
+                    f"<div class='warn-strip'>📉 Dropped lowest subject: "
+                    f"<strong>{html.escape(str(lowest_row['name']))}</strong> ({low_pct:.1f}%)</div>",
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    f"🔄 Restore Lowest Subject ({lowest_row['name']})",
+                    key="restore_overall_low_report",
+                    use_container_width=True,
+                ):
+                    st.session_state.drop_lowest_grade = False
+                    st.rerun()
+            elif lowest_row is not None:
+                low_pct = (float(lowest_row["marks"]) / max(float(lowest_row["max_marks"]), 1.0)) * 100.0
+                if st.button(
+                    f"📉 Remove Lowest Subject ({lowest_row['name']} — {low_pct:.1f}%) to See Result",
+                    key="drop_overall_low_report",
+                    use_container_width=True,
+                ):
+                    st.session_state.drop_lowest_grade = True
+                    st.rerun()
 
         subject_inputs = [
             SubjectInput(
@@ -1659,12 +2434,26 @@ def main() -> None:
         today_str = date.today().strftime("%B %d, %Y")
         att_summary = dict(student_rec.get("attendance") or {"present": 44, "absent": 0, "tardy": 0})  # type: ignore[arg-type]
         with _card_container():
+            if is_teacher:
+                st.markdown(
+                    f"<div class='info-strip'>👩‍🏫 Showing <strong>{html.escape(current_user.teaching_subject)}</strong> "
+                    f"class grade report only. Other classes are private to their teachers and administrators.</div>",
+                    unsafe_allow_html=True,
+                )
+
             st.markdown(
                 _render_report_card_html(summary, today_str, attendance=att_summary),
                 unsafe_allow_html=True,
             )
 
             st.write("")
+            if is_simulating_drop:
+                st.markdown(
+                    "<div class='warn-strip'>🔒 <strong>Preview Mode Active:</strong> Downloading and emailing the official "
+                    "transcript are disabled while a dropped-grade simulation is active. Restore all grades above to export or email.</div>",
+                    unsafe_allow_html=True,
+                )
+
             dl_col1, dl_col2 = st.columns(2)
             safe_slug = (
                 "".join(ch if ch.isalnum() else "_" for ch in summary.student_name)
@@ -1681,6 +2470,7 @@ def main() -> None:
                     file_name=f"transcript_{safe_slug}.html",
                     mime="text/html",
                     use_container_width=True,
+                    disabled=is_simulating_drop,
                 )
             with dl_col2:
                 csv_bytes = export_report_card_csv(summary).encode("utf-8")
@@ -1690,17 +2480,26 @@ def main() -> None:
                     file_name=f"transcript_{safe_slug}.csv",
                     mime="text/csv",
                     use_container_width=True,
+                    disabled=is_simulating_drop,
                 )
 
-            # Email Transcript via Resend
+            # Email Transcript via Resend (disabled while simulating dropped grade)
             with st.expander("📧 Email Official Transcript via Resend"):
+                if is_simulating_drop:
+                    st.caption("🔒 Restore all dropped grades above to enable emailing your official transcript.")
                 dest_transcript_email = st.text_input(
                     "Recipient Email Address",
                     value=current_user.email,
                     placeholder="Enter email address to receive transcript",
-                    key="email_transcript_to_input",
+                    key=f"email_transcript_to_{current_user.username}",
+                    disabled=is_simulating_drop,
                 )
-                if st.button("📨 Send Transcript to Email", type="primary", use_container_width=True):
+                if st.button(
+                    "📨 Send Transcript to Email",
+                    type="primary",
+                    use_container_width=True,
+                    disabled=is_simulating_drop,
+                ):
                     secret_resend_key = ""
                     try:
                         secrets_obj = getattr(st, "secrets", None)

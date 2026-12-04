@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
 import html
@@ -10,22 +9,20 @@ import json
 import os
 import random
 import secrets
+import tempfile
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, replace
+from datetime import datetime
 
-_DEFAULT_RESEND_B64 = "cmVfUEY5bmVFaHlfUFJrMXVCQzUyU01rdWJCYW5VeW9hcDZ0"
 DEFAULT_STORE_PATH = "/tmp/student_grade_portal_store.json"
 
 
 def get_configured_resend_api_key(explicit_key: str = "") -> str:
-    """Resolve the Resend API key from argument, environment, or configured default."""
+    """Resolve the Resend API key from argument or RESEND_API_KEY environment variable."""
     if explicit_key.strip():
         return explicit_key.strip()
-    env_key = os.environ.get("RESEND_API_KEY", "").strip()
-    if env_key:
-        return env_key
-    return base64.b64decode(_DEFAULT_RESEND_B64).decode("utf-8")
+    return os.environ.get("RESEND_API_KEY", "").strip()
 
 ROLE_STUDENT = "Student"
 ROLE_TEACHER = "Teacher"
@@ -395,19 +392,28 @@ def save_persistent_portal_data(
     users: dict[str, UserAccount],
     roster: dict[str, dict[str, object]] | None = None,
     *,
+    messages: list[dict[str, object]] | None = None,
     store_path: str | None = None,
 ) -> None:
-    """Persist user accounts and student roster to disk so accounts survive page reloads and logouts."""
+    """Persist user accounts, student roster, and messages atomically so changes survive reloads."""
     path = _resolve_store_path(store_path)
     existing_roster: dict[str, dict[str, object]] = {}
-    if roster is None and os.path.exists(path):
+    existing_messages: list[dict[str, object]] = []
+    if (roster is None or messages is None) and os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
                 prev = json.load(f)
-                if isinstance(prev, dict) and isinstance(prev.get("roster"), dict):
-                    existing_roster = prev["roster"]
+                if isinstance(prev, dict):
+                    if isinstance(prev.get("roster"), dict):
+                        existing_roster = prev["roster"]
+                    if isinstance(prev.get("messages"), list):
+                        existing_messages = prev["messages"]
         except Exception:  # noqa: BLE001
             existing_roster = {}
+            existing_messages = []
+
+    default_usernames = set(get_default_users().keys())
+    deleted_default_users = sorted(default_usernames - set(users.keys()))
 
     serialized_users = {
         uname: {
@@ -418,11 +424,25 @@ def save_persistent_portal_data(
     }
     payload = {
         "users": serialized_users,
+        "deleted_users": deleted_default_users,
         "roster": roster if roster is not None else existing_roster,
+        "messages": messages if messages is not None else existing_messages,
     }
     try:
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(payload, f)
+        parent_dir = os.path.dirname(os.path.abspath(path)) or "."
+        os.makedirs(parent_dir, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(dir=parent_dir, prefix=".portal_store_", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(payload, f)
+            os.replace(tmp_path, path)
+        except Exception:  # noqa: BLE001
+            if os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            raise
     except Exception:  # noqa: BLE001
         pass
 
@@ -442,6 +462,16 @@ def load_persistent_portal_data(
             raw = json.load(f)
         if not isinstance(raw, dict):
             return (users, roster)
+        raw_deleted = raw.get("deleted_users")
+        deleted_set = (
+            {str(u).strip().lower() for u in raw_deleted}
+            if isinstance(raw_deleted, list)
+            else set()
+        )
+        for del_uname in deleted_set:
+            removed = users.pop(del_uname, None)
+            if removed is not None:
+                roster.pop(removed.student_id, None)
         raw_users = raw.get("users")
         if isinstance(raw_users, dict) and raw_users:
             loaded_users: dict[str, UserAccount] = {}
@@ -474,7 +504,10 @@ def load_persistent_portal_data(
         raw_roster = raw.get("roster")
         if isinstance(raw_roster, dict) and raw_roster:
             for sid, srec in raw_roster.items():
-                if isinstance(srec, dict) and not srec.get("is_demo"):
+                if isinstance(srec, dict) and isinstance(srec.get("subjects"), list):
+                    uname = str(srec.get("username", "")).strip().lower()
+                    if uname and uname in deleted_set and uname not in users:
+                        continue
                     roster[str(sid)] = srec
     except Exception:  # noqa: BLE001
         pass
@@ -595,16 +628,38 @@ def delete_user_account(
     users: dict[str, UserAccount],
     target_username: str,
     acting_username: str,
+    roster: dict[str, dict[str, object]] | None = None,
 ) -> tuple[bool, str]:
     """Delete a user account (Admin action). Cannot delete own active account."""
+    if not target_username:
+        return (False, "No account selected to delete.")
     key = target_username.strip().lower()
     if key == acting_username.strip().lower():
         return (False, "You cannot delete your own currently signed-in administrator account.")
     if key not in users:
         return (False, f"User '{target_username}' not found.")
-    del users[key]
-    save_persistent_portal_data(users)
+    removed = users.pop(key)
+    if roster is not None and removed.student_id in roster:
+        roster.pop(removed.student_id, None)
+    save_persistent_portal_data(users, roster)
     return (True, f"Removed account '{key}'.")
+
+
+def find_user_by_username(
+    users: dict[str, UserAccount],
+    username: str,
+) -> UserAccount | None:
+    """Find a user account strictly by exact username (case-insensitive)."""
+    key = username.strip().lower()
+    if not key:
+        return None
+    if key in users:
+        return users[key]
+    persisted_users, _ = load_persistent_portal_data()
+    if key in persisted_users:
+        users[key] = persisted_users[key]
+        return persisted_users[key]
+    return None
 
 
 def find_user_by_username_or_email(
@@ -614,6 +669,121 @@ def find_user_by_username_or_email(
     """Find a user account by username, email address, full name, or student ID."""
     matches = _find_matching_accounts(users, identifier)
     return matches[0] if matches else None
+
+
+def find_teacher_for_student_subject(
+    users: dict[str, UserAccount],
+    *,
+    school_name: str,
+    grade_level: str,
+    subject_name: str,
+) -> UserAccount | None:
+    """Find the best matching teacher for a student's subject."""
+    s_school = school_name.strip().lower()
+    s_grade = grade_level.strip().lower()
+    s_subj = subject_name.strip().lower()
+    teachers = [u for u in users.values() if u.role == ROLE_TEACHER]
+    # 1. Exact match: same school, grade level, and subject
+    for t in teachers:
+        if (
+            t.school_name.strip().lower() == s_school
+            and t.grade_level.strip().lower() == s_grade
+            and t.teaching_subject.strip().lower() == s_subj
+        ):
+            return t
+    # 2. Fallback: same school and subject
+    for t in teachers:
+        if (
+            t.school_name.strip().lower() == s_school
+            and t.teaching_subject.strip().lower() == s_subj
+        ):
+            return t
+    # 3. Fallback: same subject anywhere
+    for t in teachers:
+        if t.teaching_subject.strip().lower() == s_subj:
+            return t
+    return None
+
+
+def load_persistent_messages(
+    *,
+    store_path: str | None = None,
+) -> list[dict[str, object]]:
+    """Load persisted student-teacher grade messages from disk."""
+    path = _resolve_store_path(store_path)
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if isinstance(raw, dict) and isinstance(raw.get("messages"), list):
+            return [m for m in raw["messages"] if isinstance(m, dict)]
+    except Exception:  # noqa: BLE001
+        pass
+    return []
+
+
+def add_portal_message(
+    messages: list[dict[str, object]],
+    *,
+    student_id: str,
+    student_name: str,
+    student_username: str,
+    teacher_username: str,
+    teacher_name: str,
+    subject: str,
+    sender_role: str,
+    sender_name: str,
+    body: str,
+    users: dict[str, UserAccount] | None = None,
+    roster: dict[str, dict[str, object]] | None = None,
+    store_path: str | None = None,
+) -> tuple[dict[str, object] | None, str | None]:
+    """Append a student-teacher grade discussion message and persist to disk."""
+    clean_body = body.strip()
+    if not clean_body:
+        return (None, "Please enter a message before sending.")
+    next_id = max((int(m.get("id", 0)) for m in messages), default=0) + 1
+    msg: dict[str, object] = {
+        "id": next_id,
+        "student_id": student_id.strip(),
+        "student_name": student_name.strip(),
+        "student_username": student_username.strip().lower(),
+        "teacher_username": teacher_username.strip().lower(),
+        "teacher_name": teacher_name.strip(),
+        "subject": subject.strip(),
+        "sender_role": sender_role,
+        "sender_name": sender_name.strip(),
+        "body": clean_body,
+        "timestamp": datetime.now().strftime("%b %d, %I:%M %p"),
+    }
+    messages.append(msg)
+    if users is not None:
+        save_persistent_portal_data(users, roster, messages=messages, store_path=store_path)
+    return (msg, None)
+
+
+def get_conversation_messages(
+    messages: list[dict[str, object]],
+    *,
+    student_id: str,
+    subject: str,
+    teacher_username: str | None = None,
+) -> list[dict[str, object]]:
+    """Return all messages in a student-teacher thread for a specific subject."""
+    sid = student_id.strip()
+    subj_key = subject.strip().lower()
+    t_key = teacher_username.strip().lower() if teacher_username else ""
+    result: list[dict[str, object]] = []
+    for m in messages:
+        if str(m.get("student_id", "")).strip() != sid:
+            continue
+        if str(m.get("subject", "")).strip().lower() != subj_key:
+            continue
+        if t_key and str(m.get("teacher_username", "")).strip().lower() != t_key:
+            continue
+        result.append(m)
+    return result
 
 
 def generate_recovery_code() -> str:

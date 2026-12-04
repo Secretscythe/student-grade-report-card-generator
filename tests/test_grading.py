@@ -2,19 +2,28 @@
 
 from __future__ import annotations
 
+import os
+import tempfile
 import unittest
 
 from auth import (
     ROLE_ADMIN,
     ROLE_STUDENT,
     ROLE_TEACHER,
+    add_portal_message,
     authenticate_user,
     delete_user_account,
+    find_teacher_for_student_subject,
+    find_user_by_username,
     find_user_by_username_or_email,
     generate_recovery_code,
+    get_configured_resend_api_key,
+    get_conversation_messages,
     get_default_student_roster,
     get_default_users,
     hash_password,
+    load_persistent_messages,
+    load_persistent_portal_data,
     register_user,
     reset_user_password,
     save_persistent_portal_data,
@@ -25,6 +34,7 @@ from grading import (
     SCALE_PLUS_MINUS,
     SCALE_STANDARD,
     SubjectInput,
+    calculate_needed_next_score,
     calculate_report_card,
     export_report_card_csv,
     export_report_card_html,
@@ -36,6 +46,17 @@ from grading import (
 
 
 class TestGradingCalculations(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmpdir = tempfile.TemporaryDirectory()
+        self._orig_store_path = os.environ.get("PORTAL_STORE_PATH")
+        os.environ["PORTAL_STORE_PATH"] = os.path.join(self._tmpdir.name, "portal_store.json")
+
+    def tearDown(self) -> None:
+        if self._orig_store_path is None:
+            os.environ.pop("PORTAL_STORE_PATH", None)
+        else:
+            os.environ["PORTAL_STORE_PATH"] = self._orig_store_path
+        self._tmpdir.cleanup()
     def test_letter_grades_plus_minus_scale(self) -> None:
         self.assertEqual(get_letter_grade_and_gpa(98.5), ("A+", 4.0))
         self.assertEqual(get_letter_grade_and_gpa(94.0), ("A", 4.0))
@@ -304,11 +325,12 @@ class TestGradingCalculations(unittest.TestCase):
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["name"], "Biology")
 
-            # Cycle through every demo account and render both main pages
+            # Cycle through every demo account and render all applicable pages
             for uname in ("alex", "sam", "priya", "teacher", "mr_kim", "ms_elena", "admin"):
                 acct = fake_st.session_state["users"][uname]
                 app_mod._login_as(acct)
-                for page in ("marks", "report"):
+                pages = ("marks", "report") if acct.role == ROLE_ADMIN else ("marks", "report", "messages")
+                for page in pages:
                     fake_st.session_state["active_page"] = page
                     app_mod.main()
                 self.assertEqual(fake_st.session_state["current_user"].username, uname)
@@ -316,12 +338,244 @@ class TestGradingCalculations(unittest.TestCase):
                     self.assertEqual(fake_st.session_state["active_student_id"], acct.student_id)
             fake_st.session_state["active_page"] = "teachers"
             app_mod.main()
+
+            # Verify teacher sees ONLY their own class grades on both marks and report pages
+            captured_md: list[str] = []
+            orig_md = fake_st.markdown
+            fake_st.markdown = lambda body, **kw: captured_md.append(str(body))  # type: ignore[attr-defined]
+            try:
+                app_mod._login_as(fake_st.session_state["users"]["teacher"])  # Math teacher
+                for page in ("marks", "report"):
+                    captured_md.clear()
+                    fake_st.session_state["active_page"] = page
+                    app_mod.main()
+                    joined = "\n".join(captured_md)
+                    self.assertIn("Math", joined)
+                    self.assertNotIn("English", joined)
+                    self.assertNotIn("History", joined)
+            finally:
+                fake_st.markdown = orig_md  # type: ignore[attr-defined]
+
+            # Verify download & email buttons are disabled when dropping a low grade
+            dl_disabled_flags: list[bool] = []
+            email_btn_disabled_flags: list[bool] = []
+            orig_dl = fake_st.download_button
+            orig_btn = fake_st.button
+
+            def _track_dl(*args: object, **kwargs: object) -> bool:
+                dl_disabled_flags.append(bool(kwargs.get("disabled", False)))
+                return False
+
+            def _track_btn(label: object, **kwargs: object) -> bool:
+                if "Send Transcript to Email" in str(label):
+                    email_btn_disabled_flags.append(bool(kwargs.get("disabled", False)))
+                return False
+
+            fake_st.download_button = _track_dl  # type: ignore[attr-defined]
+            fake_st.button = _track_btn  # type: ignore[attr-defined]
+            try:
+                app_mod._login_as(fake_st.session_state["users"]["alex"])
+                fake_st.session_state["active_page"] = "report"
+                fake_st.session_state["drop_lowest_grade"] = True
+                app_mod.main()
+                self.assertTrue(dl_disabled_flags and all(dl_disabled_flags))
+                self.assertTrue(email_btn_disabled_flags and all(email_btn_disabled_flags))
+
+                dl_disabled_flags.clear()
+                email_btn_disabled_flags.clear()
+                fake_st.session_state["drop_lowest_grade"] = False
+                fake_st.session_state["drop_subject_low_grade"] = "Math"
+                app_mod.main()
+                self.assertTrue(dl_disabled_flags and all(dl_disabled_flags))
+                self.assertTrue(email_btn_disabled_flags and all(email_btn_disabled_flags))
+            finally:
+                fake_st.download_button = orig_dl  # type: ignore[attr-defined]
+                fake_st.button = orig_btn  # type: ignore[attr-defined]
+
+            # Verify per-subject lowest assignment drop does not mutate original subjects
+            sample_subjs = [
+                {
+                    "id": 1,
+                    "name": "Math",
+                    "marks": 75.0,
+                    "max_marks": 100.0,
+                    "credits": 1.0,
+                    "graded": True,
+                    "assignments": [
+                        {"id": 1, "title": "Math — Quiz 1", "score": 50.0},
+                        {"id": 2, "title": "Math — Exam 1", "score": 100.0},
+                    ],
+                },
+            ]
+            sim_subjs, drop_info = app_mod._apply_subject_low_grade_drop(sample_subjs, "Math")
+            self.assertIsNotNone(drop_info)
+            assert drop_info is not None
+            self.assertEqual(drop_info["title"], "Quiz 1")
+            self.assertEqual(drop_info["score"], 50.0)
+            self.assertEqual(drop_info["new_avg"], 100.0)
+            self.assertEqual(sim_subjs[0]["marks"], 100.0)
+            self.assertEqual(len(sample_subjs[0]["assignments"]), 2)  # Original untouched
+
+            # Verify bad-grade detector flags failing/low subjects lowest-first
+            flagged = app_mod._find_bad_grade_subjects(
+                [
+                    {"id": 1, "name": "English", "marks": 92.0, "max_marks": 100.0, "graded": True},
+                    {"id": 2, "name": "Science", "marks": 71.0, "max_marks": 100.0, "graded": True},
+                    {"id": 3, "name": "Math", "marks": 54.0, "max_marks": 100.0, "graded": True},
+                ],
+                passing_percentage=60.0,
+            )
+            self.assertEqual([f["name"] for f in flagged], ["Math", "Science"])
+            self.assertTrue(flagged[0]["failing"])
+            self.assertFalse(flagged[1]["failing"])
+
+            # Verify subjects table footer respects require_all_subjects_pass
+            mixed_subjects = [
+                {"id": 1, "name": "Math", "marks": 95.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                {"id": 2, "name": "Science", "marks": 45.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+            ]
+            strict_html = app_mod._render_subjects_table_html(
+                mixed_subjects,
+                passing_percentage=60.0,
+                scale=SCALE_PLUS_MINUS,
+                require_all_subjects_pass=True,
+            )
+            self.assertIn("<tfoot><tr><td>Final Average (2 Subjects)</td>", strict_html)
+            self.assertIn("<td class='rc-center'>FAIL</td></tr></tfoot>", strict_html)
+
+            lenient_html = app_mod._render_subjects_table_html(
+                mixed_subjects,
+                passing_percentage=60.0,
+                scale=SCALE_PLUS_MINUS,
+                require_all_subjects_pass=False,
+            )
+            self.assertIn("<td class='rc-center'>PASS</td></tr></tfoot>", lenient_html)
+
+            # Verify sidebar scale doesn't invert ranges when passing_percentage is high
+            high_cut_html = app_mod._render_sidebar_scale_html(SCALE_STANDARD, 75)
+            self.assertNotIn("75 – 69.9%", high_cut_html)
+            self.assertIn("&lt; 75%", high_cut_html)
+
+            # Verify CSV parser skips malformed numeric rows gracefully
+            bad_rows = app_mod._parse_uploaded_csv(
+                "Subject,Marks,Max Marks\nBiology,91,100\nBroken,abc,100\n"
+            )
+            self.assertEqual(len(bad_rows), 1)
+            self.assertEqual(bad_rows[0]["name"], "Biology")
+            self.assertTrue(bad_rows[0]["graded"])
         finally:
             sys.modules.pop("app", None)
             if had_st and orig_st is not None:
                 sys.modules["streamlit"] = orig_st
             else:
                 sys.modules.pop("streamlit", None)
+
+    def test_persistence_deletions_and_demo_edits(self) -> None:
+        """Deleted default users stay deleted and demo student edits persist across reloads."""
+        users = get_default_users()
+        roster = get_default_student_roster()
+
+        # Delete default student 'sam' and verify removal from both users and roster
+        ok, _ = delete_user_account(users, "sam", "admin", roster=roster)
+        self.assertTrue(ok)
+        self.assertNotIn("sam", users)
+        self.assertNotIn("20260209", roster)
+
+        # Modify demo student 'alex' attendance and persist
+        roster["20260104"]["attendance"] = {"present": 40, "absent": 5, "tardy": 1}
+        save_persistent_portal_data(users, roster)
+
+        reloaded_users, reloaded_roster = load_persistent_portal_data()
+        self.assertNotIn("sam", reloaded_users)
+        self.assertNotIn("20260209", reloaded_roster)
+        self.assertEqual(
+            reloaded_roster["20260104"]["attendance"],
+            {"present": 40, "absent": 5, "tardy": 1},
+        )
+
+    def test_no_hardcoded_resend_key_and_needed_score_calc(self) -> None:
+        """Verify no hardcoded Resend API key is returned when unconfigured."""
+        orig_env = os.environ.pop("RESEND_API_KEY", None)
+        try:
+            self.assertEqual(get_configured_resend_api_key(""), "")
+            self.assertEqual(get_configured_resend_api_key("  re_test_123  "), "re_test_123")
+        finally:
+            if orig_env is not None:
+                os.environ["RESEND_API_KEY"] = orig_env
+
+        self.assertEqual(calculate_needed_next_score([], 90.0), 90.0)
+        self.assertEqual(calculate_needed_next_score([80.0, 90.0], 90.0), 100.0)
+
+    def test_username_only_recovery_and_student_teacher_messaging(self) -> None:
+        """Verify exact username lookup with shared emails and persistent teacher messaging."""
+        users = get_default_users()
+        roster = get_default_student_roster()
+
+        # Two accounts sharing the exact same email address
+        u1, err1 = register_user(
+            users,
+            username="sibling_one",
+            password="password1",
+            full_name="Sibling One",
+            email="shared@family.edu",
+        )
+        u2, err2 = register_user(
+            users,
+            username="sibling_two",
+            password="password2",
+            full_name="Sibling Two",
+            email="shared@family.edu",
+        )
+        self.assertIsNone(err1)
+        self.assertIsNone(err2)
+        self.assertIsNotNone(u1)
+        self.assertIsNotNone(u2)
+
+        # Exact username lookup distinguishes them and rejects email-only input
+        self.assertIsNone(find_user_by_username(users, "shared@family.edu"))
+        found_two = find_user_by_username(users, "sibling_two")
+        self.assertIsNotNone(found_two)
+        assert found_two is not None
+        self.assertEqual(found_two.username, "sibling_two")
+
+        # Teacher matching and persistent student-teacher messaging
+        math_teacher = find_teacher_for_student_subject(
+            users,
+            school_name="Westview Academy of Arts & Sciences",
+            grade_level="Grade 11",
+            subject_name="Math",
+        )
+        self.assertIsNotNone(math_teacher)
+        assert math_teacher is not None
+        self.assertEqual(math_teacher.username, "teacher")
+
+        messages: list[dict[str, object]] = []
+        msg, err = add_portal_message(
+            messages,
+            student_id="20260315",
+            student_name="Priya Patel",
+            student_username="priya",
+            teacher_username=math_teacher.username,
+            teacher_name=math_teacher.full_name,
+            subject="Math",
+            sender_role=ROLE_STUDENT,
+            sender_name="Priya Patel",
+            body="Hi Prof. Jenkins, can we go over my Math quiz?",
+            users=users,
+            roster=roster,
+        )
+        self.assertIsNone(err)
+        self.assertIsNotNone(msg)
+
+        reloaded_msgs = load_persistent_messages()
+        thread = get_conversation_messages(
+            reloaded_msgs,
+            student_id="20260315",
+            subject="Math",
+            teacher_username="teacher",
+        )
+        self.assertEqual(len(thread), 1)
+        self.assertIn("Math quiz", str(thread[0]["body"]))
 
 
 if __name__ == "__main__":
