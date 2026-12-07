@@ -1759,6 +1759,123 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_bad_grade_recommendations_all_10_checks(self) -> None:
+        """Verify all 10 bad-grade teacher check-in recommendation banner checks."""
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        md_out: list[str] = []
+        btn_labels: list[str] = []
+        click_matching_btn: str | None = None
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.selectbox = lambda l, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _btn(label: str, **kw: object) -> bool:
+            btn_labels.append(str(label))
+            return bool(click_matching_btn and click_matching_btn in str(label))
+
+        fake_st.button = _btn  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+            users = fake_st.session_state["users"]
+
+            # 1, 2, 3, 4, 7, 8. Mix of failing (Math 54%), low (Science 70% = 35/50), exact 75% (English),
+            # good normalized (Lab 40/50 = 80%), and bad subject with no teacher (Computer Science 68%)
+            app_mod._login_as(users["alex"])
+            fake_st.session_state["subjects"] = [
+                {"id": 1, "name": "Math", "marks": 54.0, "max_marks": 100.0, "credits": 1.0, "graded": True, "assignments": []},
+                {"id": 2, "name": "Science", "marks": 35.0, "max_marks": 50.0, "credits": 1.0, "graded": True, "assignments": []},
+                {"id": 3, "name": "English", "marks": 75.0, "max_marks": 100.0, "credits": 1.0, "graded": True, "assignments": []},
+                {"id": 4, "name": "Lab", "marks": 40.0, "max_marks": 50.0, "credits": 1.0, "graded": True, "assignments": []},
+                {"id": 5, "name": "Computer Science", "marks": 68.0, "max_marks": 100.0, "credits": 1.0, "graded": True, "assignments": []},
+            ]
+            fake_st.session_state["active_page"] = "marks"
+            md_out.clear(); btn_labels.clear()
+            app_mod.main()
+
+            rec_banners = [m for m in md_out if "Teacher Check-In Recommended" in m]
+            # 4. Exactly 3 entries: Math (54%), Computer Science (68%), Science (70%) — NOT English (75%) or Lab (80%)
+            self.assertEqual(len(rec_banners), 3)
+            self.assertTrue(any("Math" in b and "alert-strip" in b for b in rec_banners))  # 3. Failing
+            self.assertTrue(any("Science" in b and "70.0%" in b for b in rec_banners))  # 1 & 8. Below 75% via % not raw
+            self.assertTrue(any("Computer Science" in b and "Academic Office" in b for b in rec_banners))  # 7. No teacher
+            self.assertFalse(any("English" in b for b in rec_banners))  # 2. Exact 75% -> no banner
+            self.assertFalse(any("Lab" in b for b in rec_banners))  # 8. 40/50 = 80% -> no banner
+            self.assertIn("💬 Message Prof. Sarah Jenkins about Math", btn_labels)
+            self.assertIn("💬 Message Academic Office about Computer Science", btn_labels)
+
+            # 5. Click "Message Prof. Sarah Jenkins about Math" -> opens Messages with Math preselected + starter draft
+            click_matching_btn = "Message Prof. Sarah Jenkins about Math"
+            app_mod.main()
+            self.assertEqual(fake_st.session_state["active_page"], "messages")
+            self.assertEqual(fake_st.session_state["msg_selected_subject"], "Math")
+            self.assertIn("Math", fake_st.session_state["msg_draft_body"])
+            self.assertIn("54.0%", fake_st.session_state["msg_draft_body"])
+            click_matching_btn = None
+
+            # 6 & 10. All grades improve to >= 75% -> banner disappears
+            fake_st.session_state["active_page"] = "marks"
+            for r in fake_st.session_state["subjects"]:
+                r["marks"] = r["max_marks"] * 0.85
+            md_out.clear()
+            app_mod.main()
+            self.assertFalse(any("Teacher Check-In Recommended" in m for m in md_out))
+
+            # 9. Teacher and Admin views never show the student recommendation banner even when student has failing grades
+            for staff_uname in ("teacher", "admin"):
+                app_mod._login_as(users[staff_uname])
+                fake_st.session_state["subjects"][0]["marks"] = 40.0
+                fake_st.session_state["active_page"] = "marks"
+                md_out.clear()
+                app_mod.main()
+                self.assertFalse(
+                    any("Teacher Check-In Recommended" in m for m in md_out),
+                    f"Banner should not appear for {staff_uname}",
+                )
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()

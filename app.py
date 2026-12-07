@@ -2021,50 +2021,43 @@ def main() -> None:
     # PAGE 1: SUBJECTS & GRADES
     # =========================================================================
     if st.session_state.active_page == "marks":
-        # Smart Bad-Grade Teacher Check-In Recommendation (Students only)
+        # Smart Bad-Grade Teacher Check-In Recommendations (Students only — one entry per bad subject)
         if current_user.role == ROLE_STUDENT:
             bad_subjects = _find_bad_grade_subjects(
                 st.session_state.subjects,
                 passing_percentage=float(passing_percentage),
             )
-            if bad_subjects:
-                worst = bad_subjects[0]
-                worst_name = str(worst["name"])
-                worst_pct = float(worst["percentage"])
-                worst_letter, _ = get_letter_grade_and_gpa(
-                    worst_pct, passing_percentage=float(passing_percentage), scale=scale
+            for idx, bad_item in enumerate(bad_subjects):
+                bad_name = str(bad_item["name"])
+                bad_pct = float(bad_item["percentage"])
+                bad_letter, _ = get_letter_grade_and_gpa(
+                    bad_pct, passing_percentage=float(passing_percentage), scale=scale
                 )
                 rec_teacher = find_teacher_for_student_subject(
                     st.session_state.users,
                     school_name=school_name,
                     grade_level=grade_level,
-                    subject_name=worst_name,
+                    subject_name=bad_name,
                 )
-                teacher_label = rec_teacher.full_name if rec_teacher else f"your {worst_name} teacher"
-                strip_cls = "alert-strip" if worst["failing"] else "warn-strip"
-                status_word = "failing" if worst["failing"] else "needs attention"
-                extra_count = len(bad_subjects) - 1
-                extra_note = (
-                    f" (+{extra_count} other subject{'s' if extra_count > 1 else ''} below 75%)"
-                    if extra_count > 0
-                    else ""
-                )
+                teacher_label = rec_teacher.full_name if rec_teacher else "Academic Office"
+                strip_cls = "alert-strip" if bad_item["failing"] else "warn-strip"
+                status_word = "failing" if bad_item["failing"] else "needs attention"
                 st.markdown(
                     f"<div class='{strip_cls}'>"
-                    f"💬 <strong>Teacher Check-In Recommended:</strong> Your <strong>{html.escape(worst_name)}</strong> "
-                    f"grade is <strong>{worst_pct:.1f}% ({html.escape(worst_letter)})</strong> ({status_word}){extra_note}. "
+                    f"💬 <strong>Teacher Check-In Recommended:</strong> Your <strong>{html.escape(bad_name)}</strong> "
+                    f"grade is <strong>{bad_pct:.1f}% ({html.escape(bad_letter)})</strong> ({status_word}). "
                     f"We recommend messaging <strong>{html.escape(teacher_label)}</strong> to discuss your grade and next steps."
                     f"</div>",
                     unsafe_allow_html=True,
                 )
                 if st.button(
-                    f"💬 Message {teacher_label} about {worst_name}",
-                    key="rec_msg_teacher_btn",
+                    f"💬 Message {teacher_label} about {bad_name}",
+                    key=f"rec_msg_teacher_btn_{idx}_{bad_name}",
                     use_container_width=True,
                 ):
-                    st.session_state.msg_selected_subject = worst_name
+                    st.session_state.msg_selected_subject = bad_name
                     st.session_state.msg_draft_body = (
-                        f"Hi {teacher_label}, I noticed my {worst_name} grade is {worst_pct:.1f}%. "
+                        f"Hi {teacher_label}, I noticed my {bad_name} grade is {bad_pct:.1f}%. "
                         f"Could we talk about how I can improve?"
                     )
                     st.session_state.active_page = "messages"
