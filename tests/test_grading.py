@@ -1441,6 +1441,162 @@ class TestGradingCalculations(unittest.TestCase):
         subj_row = next(r for r in parsed_rows if r and r[0].startswith("History"))
         self.assertEqual(subj_row[0], 'History, "Modern" & <World>')
 
+    def test_teacher_privacy_and_admin_visibility_all_10_checks(self) -> None:
+        """Verify all 10 teacher class-privacy, tampering, case/space matching, messages, and admin checks."""
+        import importlib
+        import sys
+        import types
+        from dataclasses import replace
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        md_out: list[str] = []
+        warn_out: list[str] = []
+        selectbox_options: dict[str, list[str]] = {}
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.warning = lambda m, **kw: warn_out.append(str(m))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+        fake_st.button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _sb(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            key = str(kw.get("key", label))
+            selectbox_options[key] = list(options)
+            return options[index]
+
+        fake_st.selectbox = _sb  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+
+            other_subjects = ("History", "Science", "English", "Computer Science", "Art & Design", "Robotics", "Music")
+
+            # 1, 2, 3, 4, 5. Math teacher (Grade 11) views Alex -> ONLY Math in grades, GPA, assignments, goal calc, report, sidebar
+            math_teacher = fake_st.session_state["users"]["teacher"]
+            app_mod._login_as(math_teacher)
+            for page in ("marks", "report"):
+                md_out.clear()
+                selectbox_options.clear()
+                fake_st.session_state["active_page"] = page
+                app_mod.main()
+                joined = "\n".join(md_out).replace("Westview Academy of Arts &amp; Sciences", "")
+                self.assertIn("Math", joined)
+                for other in other_subjects:
+                    self.assertNotIn(other, joined, f"Leaked {other} on teacher {page} page")
+                # 4. Student selector lists ONLY Grade 11 students (Alex & Priya), NOT Grade 12 Sam
+                roster_opts = selectbox_options.get("teacher_roster_select", [])
+                self.assertTrue(any("20260104" in o for o in roster_opts))
+                self.assertTrue(any("20260315" in o for o in roster_opts))
+                self.assertFalse(any("20260209" in o for o in roster_opts))
+                if page == "marks":
+                    # 3. Assignments & Goal Calculator only offer Math
+                    assign_opts = selectbox_options.get("assign_view_subject_20260104", [])
+                    goal_opts = selectbox_options.get("goal_calc_subj_20260104", [])
+                    self.assertEqual(len(assign_opts), 1)
+                    self.assertTrue(assign_opts[0].startswith("Math"))
+                    self.assertEqual(goal_opts, ["Math"])
+
+            # 6. Tamper with session_state to reach Grade 12 Sam or Admin page -> blocked / reset to authorized student
+            fake_st.session_state["active_student_id"] = "20260209"
+            fake_st.session_state["active_page"] = "teachers"
+            md_out.clear()
+            app_mod.main()
+            self.assertIn(fake_st.session_state["active_student_id"], ("20260104", "20260315"))
+            self.assertFalse(any("Teacher Grading Progress" in m for m in md_out))
+
+            # 7. Teacher with subject differing in case/spaces ("  mAtH  ") -> matching still works
+            spaced_teacher = replace(math_teacher, teaching_subject="  mAtH  ")
+            app_mod._login_as(spaced_teacher)
+            md_out.clear()
+            fake_st.session_state["active_page"] = "marks"
+            app_mod.main()
+            self.assertTrue(any("Math" in m for m in md_out))
+            self.assertFalse(any("English" in m for m in md_out))
+
+            # 8. Teacher for a subject with NO enrolled students -> empty-state warning, no student grades shown
+            drama_teacher = replace(math_teacher, username="drama_t", teaching_subject="Drama & Theater")
+            app_mod._login_as(drama_teacher)
+            md_out.clear()
+            warn_out.clear()
+            fake_st.session_state["active_page"] = "marks"
+            app_mod.main()
+            self.assertTrue(any("No students" in w for w in warn_out))
+            self.assertFalse(any("Alex Johnson" in m and "rc-table" in m for m in md_out))
+
+            # 9. Teacher Messages page -> sees ONLY their own conversations (never Science teacher's messages)
+            add_portal_message(
+                fake_st.session_state["messages"],
+                student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins",
+                subject="Math", sender_role=ROLE_STUDENT, sender_name="Alex Johnson",
+                body="Secret Math question for Prof Jenkins",
+            )
+            add_portal_message(
+                fake_st.session_state["messages"],
+                student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="mr_kim", teacher_name="Mr. David Kim",
+                subject="Science", sender_role=ROLE_STUDENT, sender_name="Alex Johnson",
+                body="Private Science question for Mr Kim",
+            )
+            app_mod._login_as(math_teacher)
+            app_mod._load_student_from_roster("20260104")
+            fake_st.session_state["active_page"] = "messages"
+            md_out.clear()
+            app_mod.main()
+            msg_joined = "\n".join(md_out)
+            self.assertIn("Secret Math question for Prof Jenkins", msg_joined)
+            self.assertNotIn("Private Science question for Mr Kim", msg_joined)
+
+            # 10. Admin views a student -> sees ALL 6 subjects and ALL students
+            app_mod._login_as(fake_st.session_state["users"]["admin"])
+            app_mod._load_student_from_roster("20260104")
+            fake_st.session_state["active_page"] = "marks"
+            md_out.clear()
+            selectbox_options.clear()
+            app_mod.main()
+            admin_joined = "\n".join(md_out)
+            for subj in ("History", "Science", "Math", "English", "Computer Science", "Art &amp; Design"):
+                self.assertIn(subj, admin_joined)
+            admin_roster_opts = selectbox_options.get("teacher_roster_select", [])
+            self.assertEqual(len(admin_roster_opts), 3)
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
