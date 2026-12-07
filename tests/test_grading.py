@@ -807,6 +807,175 @@ class TestGradingCalculations(unittest.TestCase):
         ok_second, _ = verify_and_consume_recovery_code(users, sess_second, "999000", "second_pass", now=t0 + 11)
         self.assertTrue(ok_second)
 
+    def test_cross_student_isolation_and_attendance_persistence(self) -> None:
+        """Verify all 7 cross-student state isolation, deepcopy, empty-roster, and attendance reload checks."""
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        # Simulate Streamlit widget-key persistence across reruns
+        widget_state: dict[str, object] = {}
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+        fake_st.button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        seen_selectbox_keys: dict[str, str] = {}
+        seen_email_values: dict[str, str] = {}
+
+        def _selectbox(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            key = str(kw.get("key", label))
+            if key in widget_state and widget_state[key] in options:
+                val = str(widget_state[key])
+            else:
+                val = options[index]
+                widget_state[key] = val
+            seen_selectbox_keys[key] = val
+            return val
+
+        def _number_input(label: str, value: float = 0.0, **kw: object) -> float:
+            key = str(kw.get("key", label))
+            if key in widget_state:
+                return widget_state[key]  # type: ignore[return-value]
+            widget_state[key] = value
+            return value
+
+        def _text_input(label: str, value: str = "", **kw: object) -> str:
+            key = str(kw.get("key", label))
+            if key in widget_state:
+                val = str(widget_state[key])
+            else:
+                val = value
+                widget_state[key] = val
+            if key.startswith("email_transcript_to_"):
+                seen_email_values[key] = val
+            return val
+
+        fake_st.selectbox = _selectbox  # type: ignore[attr-defined]
+        fake_st.number_input = _number_input  # type: ignore[attr-defined]
+        fake_st.text_input = _text_input  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+
+            # 1 & 7. Teacher marks attendance for Alex (20260104), switches to Priya (20260315)
+            # Priya's attendance must stay unchanged (41, 3, 2) and Alex's change must survive disk reload
+            app_mod._login_as(fake_st.session_state["users"]["teacher"])
+            app_mod._load_student_from_roster("20260104")
+            priya_before = dict(fake_st.session_state["roster"]["20260315"]["attendance"])
+            widget_state["att_present_20260104"] = 39
+            widget_state["att_absent_20260104"] = 6
+            widget_state["att_tardy_20260104"] = 2
+            fake_st.session_state["active_page"] = "marks"
+            app_mod.main()
+            self.assertEqual(
+                fake_st.session_state["roster"]["20260104"]["attendance"],
+                {"present": 39, "absent": 6, "tardy": 2},
+            )
+            # Switch to Priya
+            app_mod._load_student_from_roster("20260315")
+            widget_state["teacher_roster_select"] = "20260315 — Priya Patel (Grade 11)"
+            app_mod.main()
+            self.assertEqual(fake_st.session_state["roster"]["20260315"]["attendance"], priya_before)
+            # Reload from disk and confirm Alex's attendance survived
+            _, reloaded_roster = load_persistent_portal_data()
+            self.assertEqual(
+                reloaded_roster["20260104"]["attendance"],
+                {"present": 39, "absent": 6, "tardy": 2},
+            )
+
+            # 2 & 3. Admin selects subject in View Assignments & Goal Calculator for Alex, switches to Priya
+            app_mod._login_as(fake_st.session_state["users"]["admin"])
+            app_mod._load_student_from_roster("20260104")
+            widget_state["teacher_roster_select"] = "20260104 — Alex Johnson (Grade 11)"
+            widget_state["goal_calc_subj_20260104"] = "Computer Science"
+            seen_selectbox_keys.clear()
+            app_mod.main()
+            self.assertIn("assign_view_subject_20260104", seen_selectbox_keys)
+            self.assertEqual(seen_selectbox_keys["goal_calc_subj_20260104"], "Computer Science")
+
+            app_mod._load_student_from_roster("20260209")
+            widget_state["teacher_roster_select"] = "20260209 — Sam Rivera (Grade 12)"
+            seen_selectbox_keys.clear()
+            app_mod.main()
+            self.assertIn("assign_view_subject_20260209", seen_selectbox_keys)
+            self.assertNotIn("assign_view_subject_20260104", seen_selectbox_keys)
+            self.assertNotIn("goal_calc_subj_20260104", seen_selectbox_keys)
+            self.assertEqual(seen_selectbox_keys["goal_calc_subj_20260209"], "History")  # Sam's default, not Alex's CS
+
+            # 4. Type a transcript email as Alex, then log in as Sam -> Alex's email is NOT prefilled for Sam
+            app_mod._login_as(fake_st.session_state["users"]["alex"])
+            widget_state["email_transcript_to_alex"] = "alex_custom@example.com"
+            fake_st.session_state["active_page"] = "report"
+            app_mod.main()
+            self.assertEqual(seen_email_values["email_transcript_to_alex"], "alex_custom@example.com")
+
+            app_mod._login_as(fake_st.session_state["users"]["sam"])
+            fake_st.session_state["active_page"] = "report"
+            app_mod.main()
+            self.assertEqual(seen_email_values["email_transcript_to_sam"], "sam@westview.edu")
+
+            # 5. Mutating loaded subjects' assignment list does NOT mutate roster's original assignment list
+            app_mod._load_student_from_roster("20260104")
+            orig_len = len(fake_st.session_state["roster"]["20260104"]["subjects"][0]["assignments"])
+            fake_st.session_state["subjects"][0]["assignments"].append({"id": 999, "title": "Temp", "score": 10.0})
+            self.assertEqual(
+                len(fake_st.session_state["roster"]["20260104"]["subjects"][0]["assignments"]),
+                orig_len,
+            )
+
+            # 6. Log in as a student with NO roster entry -> gets empty ungraded schedule, NOT Alex's grades
+            no_roster_user, err = register_user(
+                fake_st.session_state["users"],
+                username="brandnew",
+                password="password123",
+                full_name="Brand New Student",
+                role=ROLE_STUDENT,
+            )
+            self.assertIsNone(err)
+            assert no_roster_user is not None
+            self.assertNotIn(no_roster_user.student_id, fake_st.session_state["roster"])
+            app_mod._login_as(no_roster_user)
+            self.assertEqual(fake_st.session_state["active_student_id"], no_roster_user.student_id)
+            self.assertTrue(all(app_mod._is_ungraded(r) for r in fake_st.session_state["subjects"]))
+            self.assertTrue(all(len(r["assignments"]) == 0 for r in fake_st.session_state["subjects"]))
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
