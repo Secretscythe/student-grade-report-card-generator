@@ -696,7 +696,7 @@ def _find_bad_grade_subjects(
     for row in subjects:
         if _is_ungraded(row):
             continue
-        max_m = max(float(row.get("max_marks", 100.0)), 1.0)
+        max_m = _safe_max_marks(row)
         pct = round((float(row["marks"]) / max_m) * 100.0, 2)
         if pct < cutoff:
             flagged.append(
@@ -931,6 +931,16 @@ def _render_user_profile_html(user: UserAccount) -> str:
     )
 
 
+def _safe_max_marks(row: dict[str, object]) -> float:
+    """Return a positive max_marks value (defaults to 100.0 if missing or <= 0)."""
+    raw = row.get("max_marks")
+    try:
+        val = float(raw) if raw is not None else 100.0
+    except (TypeError, ValueError):
+        return 100.0
+    return val if val > 0 else 100.0
+
+
 def _render_subjects_table_html(
     subjects: list[dict[str, object]],
     *,
@@ -942,7 +952,9 @@ def _render_subjects_table_html(
 ) -> str:
     """Render a simple, clean 4-column table of the student's 6 subjects."""
     rows_html = []
-    active_scores: list[float] = []
+    active_count = 0
+    active_total_marks = 0.0
+    active_total_max = 0.0
     any_active_failed = False
 
     for row in subjects:
@@ -971,7 +983,7 @@ def _render_subjects_table_html(
             )
             continue
 
-        max_marks = max(float(row.get("max_marks", 100.0)), 1.0)
+        max_marks = _safe_max_marks(row)
         sub_assigns = row.get("assignments")
         if isinstance(sub_assigns, list) and sub_assigns:
             score_val = round(
@@ -992,7 +1004,9 @@ def _render_subjects_table_html(
         if is_dropped:
             status_html = "<span class='honor-pill'>Dropped</span>"
         else:
-            active_scores.append(pct_val)
+            active_count += 1
+            active_total_marks += score_val
+            active_total_max += max_marks
             passed = pct_val >= passing_percentage
             if not passed:
                 any_active_failed = True
@@ -1019,7 +1033,11 @@ def _render_subjects_table_html(
             f"</tr>"
         )
 
-    avg_pct = round(sum(active_scores) / len(active_scores), 2) if active_scores else 0.0
+    avg_pct = (
+        round((active_total_marks / active_total_max) * 100.0, 2)
+        if active_count > 0 and active_total_max > 0
+        else 0.0
+    )
     avg_letter, _ = get_letter_grade_and_gpa(
         avg_pct, passing_percentage=passing_percentage, scale=scale
     )
@@ -1030,7 +1048,7 @@ def _render_subjects_table_html(
     footer_label = (
         f"Class Summary ({highlight_subject})"
         if highlight_subject and len(subjects) == 1
-        else f"Final Average ({len(active_scores)} Subjects)"
+        else f"Final Average ({active_count} Subjects)"
     )
 
     return (
@@ -1048,7 +1066,7 @@ def _render_subjects_table_html(
             f"<td class='rc-num'>{avg_pct:.2f} / 100 ({avg_pct:.2f}%)</td>"
             f"<td class='rc-center'>{html.escape(avg_letter)}</td>"
             f"<td class='rc-center'>{overall_status}</td>"
-            if active_scores
+            if active_count > 0
             else "<td class='rc-num'>-</td><td class='rc-center'>-</td><td class='rc-center'>-</td>"
         )
         + "</tr></tfoot>"
@@ -2409,10 +2427,10 @@ def main() -> None:
                 name=str(r["name"]),
                 marks_obtained=min(
                     float(r["marks"]) + curve_bonus,
-                    float(r["max_marks"]),
+                    _safe_max_marks(r),
                 ),
-                max_marks=float(r["max_marks"]),
-                credits=float(r["credits"]),
+                max_marks=_safe_max_marks(r),
+                credits=float(r.get("credits") or 1.0),
             )
             for r in active_rows
         ]

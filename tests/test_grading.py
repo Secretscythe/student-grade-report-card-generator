@@ -976,6 +976,129 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_grading_consistency_and_edge_cases(self) -> None:
+        """Verify all 11 PASS/FAIL parity, normalization, boundary, ungraded, and validation checks."""
+        import importlib
+        import sys
+        import types
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+
+            # 1, 2, 3. Compare PASS/FAIL on Subjects & Grades table vs Transcript (both strict & lenient)
+            mixed = [
+                {"id": 1, "name": "Math", "marks": 95.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                {"id": 2, "name": "Science", "marks": 45.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+            ]
+            mixed_inputs = [SubjectInput("Math", 95, 100), SubjectInput("Science", 45, 100)]
+            for strict in (True, False):
+                summary = calculate_report_card(
+                    mixed_inputs, passing_percentage=60.0, require_all_subjects_pass=strict
+                )
+                tbl_html = app_mod._render_subjects_table_html(
+                    mixed, passing_percentage=60.0, scale=SCALE_PLUS_MINUS, require_all_subjects_pass=strict
+                )
+                expected_status = "FAIL" if strict else "PASS"
+                self.assertEqual(summary.status, expected_status)
+                self.assertIn(f"<td class='rc-center'>{expected_status}</td></tr></tfoot>", tbl_html)
+
+            # 4. Different max_marks (40/50 and 80/100) -> both normalized to 80%
+            diff_max_rows = [
+                {"id": 1, "name": "Lab", "marks": 40.0, "max_marks": 50.0, "credits": 1.0, "graded": True},
+                {"id": 2, "name": "Exam", "marks": 80.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+            ]
+            diff_summary = calculate_report_card(
+                [SubjectInput("Lab", 40, 50), SubjectInput("Exam", 80, 100)]
+            )
+            self.assertEqual(diff_summary.subjects[0].percentage, 80.0)
+            self.assertEqual(diff_summary.subjects[1].percentage, 80.0)
+            self.assertEqual(diff_summary.overall_percentage, 80.0)
+            diff_tbl = app_mod._render_subjects_table_html(
+                diff_max_rows, passing_percentage=60.0, scale=SCALE_PLUS_MINUS
+            )
+            self.assertIn("40 / 50", diff_tbl)
+            self.assertIn("(80.0%)", diff_tbl)
+            self.assertIn("80.00%", diff_tbl)
+
+            # 5. max_marks of 0 or missing -> no ZeroDivisionError or TypeError
+            bad_max_rows = [
+                {"id": 1, "name": "ZeroMax", "marks": 80.0, "max_marks": 0, "graded": True},
+                {"id": 2, "name": "MissingMax", "marks": 90.0, "graded": True},
+                {"id": 3, "name": "NoneMax", "marks": 85.0, "max_marks": None, "graded": True},
+            ]
+            safe_tbl = app_mod._render_subjects_table_html(
+                bad_max_rows, passing_percentage=60.0, scale=SCALE_PLUS_MINUS
+            )
+            self.assertIn("ZeroMax", safe_tbl)
+            self.assertIn("MissingMax", safe_tbl)
+            self.assertIn("NoneMax", safe_tbl)
+            # grading.py rejects max_marks <= 0 cleanly via validation
+            self.assertTrue(validate_subjects([SubjectInput("ZeroMax", 50, 0)]))
+
+            # 6. Ungraded subject excluded from averages (not counted as 0)
+            with_ungraded = [
+                {"id": 1, "name": "Math", "marks": 90.0, "max_marks": 100.0, "graded": True},
+                {"id": 2, "name": "Art", "marks": 100.0, "max_marks": 100.0, "graded": False, "assignments": []},
+            ]
+            ungraded_tbl = app_mod._render_subjects_table_html(
+                with_ungraded, passing_percentage=60.0, scale=SCALE_PLUS_MINUS
+            )
+            self.assertIn("Final Average (1 Subjects)", ungraded_tbl)
+            self.assertIn("90.00 / 100 (90.00%)", ungraded_tbl)
+
+            # 7 & 8. Exact passing cutoff -> PASS; one point below -> FAIL
+            exact_pass = calculate_report_card([SubjectInput("Math", 60, 100)], passing_percentage=60.0)
+            below_pass = calculate_report_card([SubjectInput("Math", 59, 100)], passing_percentage=60.0)
+            self.assertEqual(exact_pass.status, "PASS")
+            self.assertEqual(below_pass.status, "FAIL")
+
+            # 9. Custom passing cutoffs (60, 80) -> sidebar grade ranges in correct order, never inverted
+            for cutoff in (50, 60, 75, 80):
+                for sc in (SCALE_PLUS_MINUS, SCALE_STANDARD):
+                    s_html = app_mod._render_sidebar_scale_html(sc, cutoff)
+                    self.assertIn(f"&lt; {cutoff}%", s_html)
+                    # Check every "low – high%" pair in the rendered table has low <= high
+                    import re
+                    for lo_s, hi_s in re.findall(r"(\d+(?:\.\d+)?) – (\d+(?:\.\d+)?)%", s_html):
+                        self.assertLessEqual(float(lo_s), float(hi_s), f"Inverted range {lo_s}–{hi_s} for cutoff={cutoff}")
+
+            # 10. Boundary scores for every letter grade (Plus/Minus & Standard): no gaps or overlaps
+            pm_boundaries = [
+                (100.0, "A+"), (97.0, "A+"), (96.99, "A"), (93.0, "A"), (92.99, "A-"),
+                (90.0, "A-"), (89.99, "B+"), (87.0, "B+"), (86.99, "B"), (83.0, "B"),
+                (82.99, "B-"), (80.0, "B-"), (79.99, "C+"), (77.0, "C+"), (76.99, "C"),
+                (73.0, "C"), (72.99, "C-"), (70.0, "C-"), (69.99, "D+"), (67.0, "D+"),
+                (66.99, "D"), (60.0, "D"), (59.99, "F"), (0.0, "F"),
+            ]
+            for score, expected_letter in pm_boundaries:
+                got_letter, _ = get_letter_grade_and_gpa(score, passing_percentage=60.0, scale=SCALE_PLUS_MINUS)
+                self.assertEqual(got_letter, expected_letter, f"Score {score} expected {expected_letter}, got {got_letter}")
+
+            std_boundaries = [
+                (100.0, "A"), (90.0, "A"), (89.99, "B"), (80.0, "B"),
+                (79.99, "C"), (70.0, "C"), (69.99, "D"), (60.0, "D"), (59.99, "F"),
+            ]
+            for score, expected_letter in std_boundaries:
+                got_letter, _ = get_letter_grade_and_gpa(score, passing_percentage=60.0, scale=SCALE_STANDARD)
+                self.assertEqual(got_letter, expected_letter)
+
+            # 11. Score above max_marks or negative -> rejected by validation / calculate_report_card
+            with self.assertRaises(ValueError):
+                calculate_report_card([SubjectInput("Math", 105, 100)])
+            with self.assertRaises(ValueError):
+                calculate_report_card([SubjectInput("Math", -1, 100)])
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
