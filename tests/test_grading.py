@@ -1978,6 +1978,115 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_student_selector_all_4_checks(self) -> None:
+        """Verify dropdown immediate load, Load Student button with no loop, empty roster, and deleted-student fallback."""
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = value if False else v
+
+        warnings: list[str] = []
+        rerun_count = 0
+        chosen_dropdown: str | None = None
+        click_load_btn = False
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.warning = lambda m, **kw: warnings.append(str(m))  # type: ignore[attr-defined]
+        fake_st.markdown = fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _rerun() -> None:
+            nonlocal rerun_count
+            rerun_count += 1
+
+        def _sb(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            if chosen_dropdown and chosen_dropdown in options:
+                return chosen_dropdown
+            return options[index]
+
+        def _btn(label: str, **kw: object) -> bool:
+            return click_load_btn and "Load Student" in str(label)
+
+        fake_st.rerun = _rerun  # type: ignore[attr-defined]
+        fake_st.selectbox = _sb  # type: ignore[attr-defined]
+        fake_st.button = _btn  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+            app_mod._login_as(fake_st.session_state["users"]["admin"])
+            fake_st.session_state["active_page"] = "marks"
+
+            # 1. Change dropdown -> student loads immediately (active_student_id + subjects updated)
+            chosen_dropdown = "20260315 — Priya Patel (Grade 11)"
+            rerun_count = 0
+            app_mod.main()
+            self.assertEqual(fake_st.session_state["active_student_id"], "20260315")
+            self.assertEqual(rerun_count, 1)
+            self.assertTrue(any(r["name"] == "Robotics" for r in fake_st.session_state["subjects"]))
+
+            # 2. Click "Load Student" -> loads once, subsequent rerun does NOT loop (rerun_count stays 0)
+            click_load_btn = True
+            rerun_count = 0
+            app_mod.main()
+            self.assertEqual(rerun_count, 1)
+            click_load_btn = False
+            rerun_count = 0
+            app_mod.main()
+            self.assertEqual(rerun_count, 0)  # No loop
+
+            # 4. Selected student (20260315) was deleted -> falls back safely to another student
+            delete_user_account(
+                fake_st.session_state["users"], "priya", "admin", roster=fake_st.session_state["roster"]
+            )
+            chosen_dropdown = None
+            app_mod.main()
+            self.assertIn(fake_st.session_state["active_student_id"], ("20260104", "20260209"))
+
+            # 3. Roster empty -> no crash, clear empty-roster warning
+            for uname in ("alex", "sam"):
+                delete_user_account(
+                    fake_st.session_state["users"], uname, "admin", roster=fake_st.session_state["roster"]
+                )
+            fake_st.session_state["roster"] = {}
+            warnings.clear()
+            app_mod.main()
+            self.assertTrue(any("No students" in w for w in warnings))
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()

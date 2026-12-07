@@ -1748,10 +1748,13 @@ def main() -> None:
                 )
         with _card_container():
             if not roster_ids:
-                st.warning(
-                    f"📋 No students at {current_user.school_name} are currently enrolled in "
-                    f"**{current_user.grade_level} • {current_user.teaching_subject}**."
-                )
+                if is_admin:
+                    st.warning("📋 No students are currently registered in the school roster.")
+                else:
+                    st.warning(
+                        f"📋 No students at {current_user.school_name} are currently enrolled in "
+                        f"**{current_user.grade_level} • {current_user.teaching_subject}**."
+                    )
                 return
             r_labels = [
                 f"{sid} — {st.session_state.roster[sid]['student_name']} ({st.session_state.roster[sid]['grade_level']})"
