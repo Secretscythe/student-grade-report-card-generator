@@ -12,6 +12,7 @@ from auth import (
     ROLE_TEACHER,
     add_portal_message,
     authenticate_user,
+    create_recovery_session,
     delete_user_account,
     find_teacher_for_student_subject,
     find_user_by_username,
@@ -24,10 +25,12 @@ from auth import (
     hash_password,
     load_persistent_messages,
     load_persistent_portal_data,
+    mask_email,
     register_user,
     reset_user_password,
     save_persistent_portal_data,
     send_resend_recovery_email,
+    verify_and_consume_recovery_code,
     verify_password,
 )
 from grading import (
@@ -685,6 +688,124 @@ class TestGradingCalculations(unittest.TestCase):
         self.assertEqual(auths, ["Bearer re_secrets_only_test"])
         self.assertEqual(warns, [])
         self.assertTrue(any("Official Transcript emailed" in m for m in md))
+
+    def test_password_recovery_all_12_security_checks(self) -> None:
+        """Verify all 12 password recovery security requirements end-to-end."""
+        import importlib
+        import sys
+        import types
+        from unittest.mock import patch
+
+        users = get_default_users()
+        register_user(users, username="user_a", password="old_pass_a", full_name="User A", email="john@gmail.com")
+        register_user(users, username="user_b", password="old_pass_b", full_name="User B", email="john@gmail.com")
+
+        # 5. Masked email format
+        self.assertEqual(mask_email("john@gmail.com"), "j***@gmail.com")
+
+        # 1, 2, 4, 5. UI check: unknown username gives generic message (no hint), no override email field
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        input_labels: list[str] = []
+        md_out: list[str] = []
+        err_out: list[str] = []
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {"RESEND_API_KEY": "re_test_key"}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.error = lambda m, **kw: err_out.append(str(m))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.selectbox = lambda l, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+        fake_st.button = lambda label, **kw: "Send 6-Digit Recovery Code" in str(label)  # type: ignore[attr-defined]
+
+        def _ti(label: str, value: str = "", **kw: object) -> str:
+            input_labels.append(label)
+            if kw.get("key") == "rec_username_input":
+                return "nonexistent_ghost_user"
+            return value
+
+        fake_st.text_input = _ti  # type: ignore[attr-defined]
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            with patch("urllib.request.urlopen") as mock_http:
+                app_mod = importlib.import_module("app")
+                app_mod.main()
+                # Unknown username: no HTTP email sent, no error saying "not found", generic info shown
+                self.assertFalse(mock_http.called)
+                self.assertEqual(err_out, [])
+                self.assertTrue(any("If an account with that username exists" in m for m in md_out))
+                # No "send to a different email" input exists anywhere in the form
+                self.assertFalse(any("different email" in lbl.lower() or "override" in lbl.lower() or "to receive" in lbl.lower() for lbl in input_labels))
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
+        # 3 & 6 & 10 & 12. Shared email: reset A within 10 min -> A updated, B unchanged, old password fails, code reuse rejected
+        t0 = 1_000_000.0
+        sess_a = create_recovery_session("user_a", "john@gmail.com", code="111222", ttl_seconds=600, now=t0)
+        ok, _ = verify_and_consume_recovery_code(users, sess_a, "111222", "new_pass_a", now=t0 + 300)
+        self.assertTrue(ok)
+        self.assertIsNotNone(authenticate_user(users, "user_a", "new_pass_a"))  # New password works
+        self.assertIsNone(authenticate_user(users, "user_a", "old_pass_a"))  # 12. Old password fails
+        self.assertIsNotNone(authenticate_user(users, "user_b", "old_pass_b"))  # 3. User B unchanged
+        # 10. Reusing the same code after successful reset is rejected
+        ok_reuse, msg_reuse = verify_and_consume_recovery_code(users, sess_a, "111222", "another_pass", now=t0 + 301)
+        self.assertFalse(ok_reuse)
+        self.assertIn("already been used", msg_reuse.lower())
+
+        # 7. Correct code after 10 minutes is rejected as expired
+        sess_exp = create_recovery_session("user_a", "john@gmail.com", code="333444", ttl_seconds=600, now=t0)
+        ok_exp, msg_exp = verify_and_consume_recovery_code(users, sess_exp, "333444", "expired_pass", now=t0 + 601)
+        self.assertFalse(ok_exp)
+        self.assertIn("expired", msg_exp.lower())
+
+        # 8 & 9. 5 wrong codes trigger lockout; correct code after lockout is still rejected
+        sess_lock = create_recovery_session("user_a", "john@gmail.com", code="555666", ttl_seconds=600, now=t0)
+        for attempt in range(1, 6):
+            ok_w, msg_w = verify_and_consume_recovery_code(users, sess_lock, "000000", "lock_pass", now=t0 + attempt)
+            self.assertFalse(ok_w)
+        self.assertIn("locked", msg_w.lower())
+        ok_after_lock, msg_after_lock = verify_and_consume_recovery_code(users, sess_lock, "555666", "lock_pass", now=t0 + 10)
+        self.assertFalse(ok_after_lock)
+        self.assertIn("locked", msg_after_lock.lower())
+
+        # 11. Request a second code -> replaces first session, so first code is rejected and second succeeds
+        sess_first = create_recovery_session("user_a", "john@gmail.com", code="777888", ttl_seconds=600, now=t0)
+        sess_second = create_recovery_session("user_a", "john@gmail.com", code="999000", ttl_seconds=600, now=t0 + 5)
+        self.assertNotEqual(sess_first["code"], sess_second["code"])
+        ok_first, _ = verify_and_consume_recovery_code(users, sess_second, "777888", "second_pass", now=t0 + 10)
+        self.assertFalse(ok_first)
+        ok_second, _ = verify_and_consume_recovery_code(users, sess_second, "999000", "second_pass", now=t0 + 11)
+        self.assertTrue(ok_second)
 
 
 if __name__ == "__main__":

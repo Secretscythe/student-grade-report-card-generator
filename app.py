@@ -19,7 +19,11 @@ import streamlit as st
 import auth as _auth_mod
 import grading as _grading_mod
 
-if not hasattr(_auth_mod, "add_portal_message") or not hasattr(_auth_mod, "find_user_by_username"):
+if (
+    not hasattr(_auth_mod, "add_portal_message")
+    or not hasattr(_auth_mod, "find_user_by_username")
+    or not hasattr(_auth_mod, "verify_and_consume_recovery_code")
+):
     importlib.reload(_auth_mod)
 if not hasattr(_grading_mod, "calculate_needed_next_score"):
     importlib.reload(_grading_mod)
@@ -38,20 +42,21 @@ from auth import (
     add_portal_message,
     authenticate_user,
     build_empty_student_subjects,
+    create_recovery_session,
     delete_user_account,
     find_teacher_for_student_subject,
     find_user_by_username,
-    generate_recovery_code,
     get_configured_resend_api_key,
     get_conversation_messages,
     load_persistent_messages,
     load_persistent_portal_data,
+    mask_email,
     register_user,
-    reset_user_password,
     save_persistent_portal_data,
     send_resend_recovery_email,
     send_resend_transcript_email,
     teacher_can_access_student,
+    verify_and_consume_recovery_code,
 )
 from grading import (
     SCALE_PLUS_MINUS,
@@ -1302,43 +1307,48 @@ def _render_login_portal() -> None:
                     "The 6-digit code will be sent to that account's registered email."
                 )
                 if st.button("📨 Send 6-Digit Recovery Code", use_container_width=True):
-                    target_acct = find_user_by_username(
-                        st.session_state.users,
-                        rec_username,
-                    )
-                    if target_acct is None:
-                        st.error("No account found with that exact username.")
-                    elif not target_acct.email or "@" not in target_acct.email:
-                        st.error("This account does not have a valid recovery email configured.")
+                    if not rec_username.strip():
+                        st.warning("Please enter your username.")
                     else:
-                        code = generate_recovery_code()
-                        dest_email = target_acct.email.strip()
-                        st.session_state.recovery_pending = {
-                            "username": target_acct.username,
-                            "email": dest_email,
-                            "code": code,
-                            "expires_at": time.time() + 600,
-                            "attempts": 0,
-                        }
-                        ok_sent, send_msg = send_resend_recovery_email(
-                            api_key=active_resend_key,
-                            to_email=dest_email,
-                            full_name=target_acct.full_name,
-                            username=target_acct.username,
-                            code=code,
+                        target_acct = find_user_by_username(
+                            st.session_state.users,
+                            rec_username,
                         )
-                        if ok_sent:
-                            local_part, _, domain_part = dest_email.partition("@")
-                            masked = f"{local_part[:1]}***@{domain_part}" if local_part else dest_email
+                        if target_acct is None or not target_acct.email or "@" not in target_acct.email:
+                            # Generic message: never reveal whether a username exists
+                            st.session_state.recovery_pending = None
                             st.markdown(
-                                f"<div class='info-strip'>✅ Recovery code for <strong>@{html.escape(target_acct.username)}</strong> sent to <strong>{html.escape(masked)}</strong> (valid for 10 minutes).</div>",
+                                "<div class='info-strip'>✅ If an account with that username exists, "
+                                "a 6-digit recovery code has been sent to its registered email (valid for 10 minutes).</div>",
                                 unsafe_allow_html=True,
                             )
                         else:
-                            st.warning(send_msg)
+                            dest_email = target_acct.email.strip()
+                            new_session = create_recovery_session(
+                                target_acct.username,
+                                dest_email,
+                            )
+                            ok_sent, send_msg = send_resend_recovery_email(
+                                api_key=active_resend_key,
+                                to_email=dest_email,
+                                full_name=target_acct.full_name,
+                                username=target_acct.username,
+                                code=str(new_session["code"]),
+                            )
+                            if ok_sent:
+                                st.session_state.recovery_pending = new_session
+                                masked = mask_email(dest_email)
+                                st.markdown(
+                                    f"<div class='info-strip'>✅ Recovery code sent to "
+                                    f"<strong>{html.escape(masked)}</strong> (valid for 10 minutes).</div>",
+                                    unsafe_allow_html=True,
+                                )
+                            else:
+                                st.session_state.recovery_pending = None
+                                st.warning(send_msg)
 
                 pending = st.session_state.recovery_pending
-                if isinstance(pending, dict) and pending.get("username"):
+                if isinstance(pending, dict) and pending.get("username") and not pending.get("used"):
                     entered_code = st.text_input(
                         "6-Digit Code from Email",
                         key="rec_verify_code_input",
@@ -1349,31 +1359,22 @@ def _render_login_portal() -> None:
                         key="rec_new_password_input",
                     )
                     if st.button("🔐 Reset Password", type="primary", use_container_width=True):
-                        if time.time() > float(pending.get("expires_at", 0)):
+                        ok_rst, rst_msg = verify_and_consume_recovery_code(
+                            st.session_state.users,
+                            pending,
+                            entered_code,
+                            new_reset_pwd,
+                        )
+                        if ok_rst:
                             st.session_state.recovery_pending = None
-                            st.error("Recovery code has expired. Please request a new code.")
-                        elif int(pending.get("attempts", 0)) >= 5:
-                            st.session_state.recovery_pending = None
-                            st.error("Too many failed attempts. Please request a new recovery code.")
+                            st.markdown(
+                                f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
+                                unsafe_allow_html=True,
+                            )
                         else:
-                            expected_code = str(pending.get("code", ""))
-                            if expected_code and hmac.compare_digest(entered_code.strip(), expected_code):
-                                ok_rst, rst_msg = reset_user_password(
-                                    st.session_state.users,
-                                    str(pending["username"]),
-                                    new_reset_pwd,
-                                )
-                                if ok_rst:
-                                    st.session_state.recovery_pending = None
-                                    st.markdown(
-                                        f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
-                                        unsafe_allow_html=True,
-                                    )
-                                else:
-                                    st.error(rst_msg)
-                            else:
-                                pending["attempts"] = int(pending.get("attempts", 0)) + 1
-                                st.error("Invalid 6-digit code.")
+                            if pending.get("locked") or not pending.get("code"):
+                                st.session_state.recovery_pending = None
+                            st.error(rst_msg)
     else:
         with _card_container():
             rcol1, rcol2 = st.columns(2)

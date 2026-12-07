@@ -10,6 +10,7 @@ import os
 import random
 import secrets
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, replace
@@ -789,6 +790,82 @@ def get_conversation_messages(
 def generate_recovery_code() -> str:
     """Generate a cryptographically random 6-digit numeric recovery code."""
     return f"{secrets.randbelow(900000) + 100000}"
+
+
+def mask_email(email: str) -> str:
+    """Mask an email address for safe display (e.g., j***@gmail.com)."""
+    clean = email.strip()
+    local_part, sep, domain_part = clean.partition("@")
+    if not sep or not local_part:
+        return clean
+    return f"{local_part[:1]}***@{domain_part}"
+
+
+def create_recovery_session(
+    username: str,
+    email: str,
+    *,
+    code: str | None = None,
+    ttl_seconds: int = 600,
+    now: float | None = None,
+) -> dict[str, object]:
+    """Create a fresh time-limited, single-use recovery session (invalidates any prior code)."""
+    ts = time.time() if now is None else now
+    return {
+        "username": username.strip().lower(),
+        "email": email.strip(),
+        "code": code if code is not None else generate_recovery_code(),
+        "expires_at": ts + ttl_seconds,
+        "attempts": 0,
+        "locked": False,
+        "used": False,
+    }
+
+
+def verify_and_consume_recovery_code(
+    users: dict[str, UserAccount],
+    pending: dict[str, object] | None,
+    entered_code: str,
+    new_password: str,
+    *,
+    max_attempts: int = 5,
+    now: float | None = None,
+) -> tuple[bool, str]:
+    """Verify a recovery code with expiry, lockout, and single-use enforcement."""
+    if not isinstance(pending, dict) or not pending.get("username"):
+        return (False, "No active recovery code. Please request a new code.")
+    if pending.get("used"):
+        return (False, "This recovery code has already been used. Please request a new code.")
+    if pending.get("locked") or int(pending.get("attempts", 0)) >= max_attempts:
+        pending["locked"] = True
+        pending["code"] = ""
+        return (False, "This recovery code is locked after too many failed attempts. Please request a new code.")
+
+    ts = time.time() if now is None else now
+    if ts > float(pending.get("expires_at", 0)):
+        pending["code"] = ""
+        return (False, "Recovery code has expired. Please request a new code.")
+
+    expected_code = str(pending.get("code", ""))
+    if not expected_code or not hmac.compare_digest(entered_code.strip(), expected_code):
+        attempts = int(pending.get("attempts", 0)) + 1
+        pending["attempts"] = attempts
+        if attempts >= max_attempts:
+            pending["locked"] = True
+            pending["code"] = ""
+            return (False, "Too many failed attempts. This code is locked — please request a new code.")
+        remaining = max_attempts - attempts
+        return (False, f"Invalid 6-digit code. ({remaining} attempt{'s' if remaining != 1 else ''} remaining)")
+
+    ok_rst, rst_msg = reset_user_password(
+        users,
+        str(pending["username"]),
+        new_password,
+    )
+    if ok_rst:
+        pending["used"] = True
+        pending["code"] = ""
+    return (ok_rst, rst_msg)
 
 
 def reset_user_password(
