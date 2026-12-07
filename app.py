@@ -123,6 +123,8 @@ CUSTOM_CSS = """
     color: #0f172a;
     letter-spacing: -0.02em;
     margin: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .simple-meta {
     font-size: 0.88rem;
@@ -143,6 +145,9 @@ CUSTOM_CSS = """
     padding: 2px 10px;
     font-size: 0.78rem;
     font-weight: 600;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .meta-chip-role {
     background: #eff6ff;
@@ -409,13 +414,23 @@ CUSTOM_CSS = """
   /* Modern Report Card KPI Grid */
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin-bottom: 18px;
   }
   @media (max-width: 640px) {
     .kpi-grid {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .rc-table {
+      display: block;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+  }
+  @media (max-width: 400px) {
+    .kpi-grid {
+      grid-template-columns: 1fr;
     }
   }
   .kpi-card {
@@ -426,6 +441,8 @@ CUSTOM_CSS = """
     padding: 14px 12px;
     text-align: center;
     box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .kpi-label {
     font-size: 0.72rem;
