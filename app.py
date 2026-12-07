@@ -2489,9 +2489,9 @@ def main() -> None:
                 .lower()
                 or "student"
             )
-            full_transcript_html = export_report_card_html(summary, today_str)
+            full_transcript_html = "" if is_simulating_drop else export_report_card_html(summary, today_str)
             with dl_col1:
-                html_bytes = full_transcript_html.encode("utf-8")
+                html_bytes = b"" if is_simulating_drop else full_transcript_html.encode("utf-8")
                 st.download_button(
                     label="🖨️ Download Transcript (.html)",
                     data=html_bytes,
@@ -2501,7 +2501,7 @@ def main() -> None:
                     disabled=is_simulating_drop,
                 )
             with dl_col2:
-                csv_bytes = export_report_card_csv(summary).encode("utf-8")
+                csv_bytes = b"" if is_simulating_drop else export_report_card_csv(summary).encode("utf-8")
                 st.download_button(
                     label="📥 Download CSV (.csv)",
                     data=csv_bytes,
@@ -2522,12 +2522,13 @@ def main() -> None:
                     key=f"email_transcript_to_{current_user.username}",
                     disabled=is_simulating_drop,
                 )
-                if st.button(
+                send_clicked = st.button(
                     "📨 Send Transcript to Email",
                     type="primary",
                     use_container_width=True,
                     disabled=is_simulating_drop,
-                ):
+                )
+                if send_clicked and not is_simulating_drop:
                     secret_resend_key = ""
                     try:
                         secrets_obj = getattr(st, "secrets", None)

@@ -1258,6 +1258,189 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_transcript_export_locking_and_escaping_all_9_checks(self) -> None:
+        """Verify all 9 transcript export, locking, email validation, and escaping checks."""
+        import csv
+        import importlib
+        import io
+        import json
+        import sys
+        import types
+        from unittest.mock import patch
+
+        from auth import send_resend_transcript_email
+
+        class _FakeResp:
+            status = 200
+
+            def __enter__(self) -> "_FakeResp":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        dl_calls: list[dict[str, object]] = []
+        email_input_disabled: list[bool] = []
+        email_btn_disabled: list[bool] = []
+        md_out: list[str] = []
+        warn_out: list[str] = []
+        http_payloads: list[dict[str, object]] = []
+        click_email_btn = False
+        override_email_val: str | None = None
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {"RESEND_API_KEY": "re_live_mock"}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.warning = lambda m, **kw: warn_out.append(str(m))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.selectbox = lambda l, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+
+        def _dl(**kw: object) -> bool:
+            dl_calls.append(dict(kw))
+            return False
+
+        def _ti(label: str, value: str = "", **kw: object) -> str:
+            if str(kw.get("key", "")).startswith("email_transcript_to_"):
+                email_input_disabled.append(bool(kw.get("disabled", False)))
+                return override_email_val if override_email_val is not None else value
+            return value
+
+        def _btn(label: str, **kw: object) -> bool:
+            if "Send Transcript to Email" in str(label):
+                email_btn_disabled.append(bool(kw.get("disabled", False)))
+                return click_email_btn
+            return False
+
+        fake_st.download_button = _dl  # type: ignore[attr-defined]
+        fake_st.text_input = _ti  # type: ignore[attr-defined]
+        fake_st.button = _btn  # type: ignore[attr-defined]
+
+        def _fake_urlopen(req: object, timeout: int = 10) -> _FakeResp:
+            http_payloads.append(json.loads(req.data.decode("utf-8")))  # type: ignore[attr-defined]
+            return _FakeResp()
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+                app_mod = importlib.import_module("app")
+                app_mod._init_state()
+                app_mod._login_as(fake_st.session_state["users"]["alex"])
+                fake_st.session_state["active_page"] = "report"
+
+                # 1 & 8. No drop active -> downloads (.html, .csv) and email enabled, contents match on-screen
+                app_mod.main()
+                self.assertEqual(len(dl_calls), 2)
+                self.assertTrue(all(not c["disabled"] for c in dl_calls))
+                self.assertEqual(email_input_disabled, [False])
+                self.assertEqual(email_btn_disabled, [False])
+                html_export = dl_calls[0]["data"].decode("utf-8")  # type: ignore[union-attr]
+                csv_export = dl_calls[1]["data"].decode("utf-8")  # type: ignore[union-attr]
+                self.assertIn("Alex Johnson", html_export)
+                self.assertIn("FINAL STATUS: PASS", html_export)
+                self.assertIn("Alex Johnson", csv_export)
+                self.assertIn("Final Status,PASS", csv_export)
+
+                # 2 & 5. Overall lowest dropped -> downloads + email disabled, preview notice shown, NO file bytes produced
+                dl_calls.clear(); email_input_disabled.clear(); email_btn_disabled.clear(); md_out.clear(); http_payloads.clear()
+                fake_st.session_state["drop_lowest_grade"] = True
+                click_email_btn = True  # Even if triggered directly while locked!
+                app_mod.main()
+                self.assertTrue(all(c["disabled"] for c in dl_calls))
+                self.assertTrue(all(c["data"] == b"" for c in dl_calls))  # No file produced
+                self.assertEqual(email_input_disabled, [True])
+                self.assertEqual(email_btn_disabled, [True])
+                self.assertEqual(http_payloads, [])  # Direct trigger blocked
+                self.assertTrue(any("Preview Mode Active" in m for m in md_out))
+
+                # 3. Specific subject drop active -> same locking & empty file bytes
+                dl_calls.clear(); email_input_disabled.clear(); email_btn_disabled.clear(); md_out.clear()
+                fake_st.session_state["drop_lowest_grade"] = False
+                fake_st.session_state["drop_subject_low_grade"] = "Math"
+                app_mod.main()
+                self.assertTrue(all(c["disabled"] for c in dl_calls))
+                self.assertTrue(all(c["data"] == b"" for c in dl_calls))
+                self.assertEqual(email_input_disabled, [True])
+                self.assertEqual(email_btn_disabled, [True])
+
+                # 4 & 6. Restore all grades -> everything re-enables and valid email sends with transcript contents
+                dl_calls.clear(); email_input_disabled.clear(); email_btn_disabled.clear(); http_payloads.clear()
+                fake_st.session_state["drop_subject_low_grade"] = None
+                override_email_val = "alex@westview.edu"
+                click_email_btn = True
+                app_mod.main()
+                self.assertTrue(all(not c["disabled"] for c in dl_calls))
+                self.assertTrue(all(len(c["data"]) > 100 for c in dl_calls))  # type: ignore[arg-type]
+                self.assertEqual(email_input_disabled, [False])
+                self.assertEqual(email_btn_disabled, [False])
+                self.assertEqual(len(http_payloads), 1)
+                self.assertEqual(http_payloads[0]["to"], ["alex@westview.edu"])
+                self.assertIn("Alex Johnson", str(http_payloads[0]["html"]))
+
+                # 7. Invalid email addresses -> validation error, no HTTP call
+                for bad_email in ("", "not-an-email", "user@", "@domain.com", "user@nodot", "a b@c.com"):
+                    ok_bad, msg_bad = send_resend_transcript_email(
+                        api_key="re_live_mock",
+                        to_email=bad_email,
+                        student_name="Alex Johnson",
+                        transcript_html="<p>test</p>",
+                    )
+                    self.assertFalse(ok_bad, f"Expected failure for {bad_email!r}")
+                    self.assertIn("valid", msg_bad.lower())
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
+        # 9. Names with commas, quotes, and HTML tags -> properly escaped in CSV and HTML
+        tricky_summary = calculate_report_card(
+            [SubjectInput('History, "Modern" & <World>', 91, 100)],
+            student_name='O\'Connor, "Alex" <script>alert(1)</script>',
+            school_name='St. Mary\'s, "West" & Prep',
+        )
+        tricky_html = export_report_card_html(tricky_summary, "Dec 06, 2026")
+        self.assertNotIn("<script>", tricky_html)
+        self.assertIn("&lt;script&gt;", tricky_html)
+        self.assertIn("&quot;Alex&quot;", tricky_html)
+        self.assertIn("History, &quot;Modern&quot; &amp; &lt;World&gt;", tricky_html)
+
+        tricky_csv = export_report_card_csv(tricky_summary)
+        parsed_rows = list(csv.reader(io.StringIO(tricky_csv)))
+        # CSV round-trips commas and quotes without splitting columns
+        student_row = next(r for r in parsed_rows if r and r[0] == "Student Name")
+        self.assertEqual(len(student_row), 2)
+        self.assertEqual(student_row[1], 'O\'Connor, "Alex" <script>alert(1)</script>')
+        subj_row = next(r for r in parsed_rows if r and r[0].startswith("History"))
+        self.assertEqual(subj_row[0], 'History, "Modern" & <World>')
+
 
 if __name__ == "__main__":
     unittest.main()

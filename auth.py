@@ -890,6 +890,19 @@ def reset_user_password(
     return (True, "Password has been successfully reset! You can now sign in.")
 
 
+def _is_valid_email(address: str) -> bool:
+    """Return True if address has a valid basic user@domain.tld structure."""
+    clean = address.strip()
+    if not clean or any(ch.isspace() for ch in clean):
+        return False
+    local, sep, domain = clean.partition("@")
+    if not sep or not local or not domain or "@" in domain:
+        return False
+    if "." not in domain or domain.startswith(".") or domain.endswith("."):
+        return False
+    return True
+
+
 def send_resend_recovery_email(
     *,
     api_key: str,
@@ -904,7 +917,7 @@ def send_resend_recovery_email(
     clean_to = to_email.strip()
     if not clean_key:
         return (False, "Resend API key is required to send recovery emails.")
-    if not clean_to or "@" not in clean_to:
+    if not _is_valid_email(clean_to):
         return (False, "A valid recipient email address is required.")
 
     email_html = (
@@ -974,7 +987,7 @@ def send_resend_transcript_email(
     clean_to = to_email.strip()
     if not clean_key:
         return (False, "Resend API key is required.")
-    if not clean_to or "@" not in clean_to:
+    if not _is_valid_email(clean_to):
         return (False, "Please enter a valid recipient email address.")
 
     payload = json.dumps(
