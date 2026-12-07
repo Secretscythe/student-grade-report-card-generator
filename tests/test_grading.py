@@ -1597,6 +1597,168 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_messaging_all_11_checks(self) -> None:
+        """Verify all 11 student-teacher messaging, persistence, isolation, XSS, length, and bubble styling checks."""
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        md_out: list[str] = []
+        selectbox_options: dict[str, list[str]] = {}
+        forced_subject: str | None = None
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+        fake_st.button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _sb(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            key = str(kw.get("key", label))
+            selectbox_options[key] = list(options)
+            if forced_subject and forced_subject in options:
+                return forced_subject
+            return options[index]
+
+        fake_st.selectbox = _sb  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+
+            users = fake_st.session_state["users"]
+            roster = fake_st.session_state["roster"]
+            msgs = fake_st.session_state["messages"]
+
+            # 6. Empty / whitespace message -> rejected
+            m_empty, err_empty = add_portal_message(
+                msgs, student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins", subject="Math",
+                sender_role=ROLE_STUDENT, sender_name="Alex Johnson", body="   ", users=users, roster=roster,
+            )
+            self.assertIsNone(m_empty)
+            self.assertIsNotNone(err_empty)
+
+            # 7. Very long message (> 1000 chars) -> rejected with limit error
+            m_long, err_long = add_portal_message(
+                msgs, student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins", subject="Math",
+                sender_role=ROLE_STUDENT, sender_name="Alex Johnson", body="x" * 1001, users=users, roster=roster,
+            )
+            self.assertIsNone(m_long)
+            self.assertIn("1,000", str(err_long))
+
+            # 1, 2, 8, 9. Alex sends message (with HTML/script) to Math teacher, teacher replies, Priya also messages same teacher
+            m1, err1 = add_portal_message(
+                msgs, student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins", subject="Math",
+                sender_role=ROLE_STUDENT, sender_name="Alex Johnson",
+                body="Can we review Q3? <script>alert('xss')</script>", users=users, roster=roster,
+            )
+            self.assertIsNone(err1)
+            assert m1 is not None and m1["timestamp"]
+
+            m2, err2 = add_portal_message(
+                msgs, student_id="20260104", student_name="Alex Johnson", student_username="alex",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins", subject="Math",
+                sender_role=ROLE_TEACHER, sender_name="Prof. Sarah Jenkins",
+                body="Sure Alex, come to office hours at 3pm!", users=users, roster=roster,
+            )
+            self.assertIsNone(err2)
+            assert m2 is not None and m2["timestamp"]
+
+            m3, err3 = add_portal_message(
+                msgs, student_id="20260315", student_name="Priya Patel", student_username="priya",
+                teacher_username="teacher", teacher_name="Prof. Sarah Jenkins", subject="Math",
+                sender_role=ROLE_STUDENT, sender_name="Priya Patel",
+                body="Priya's private Math note", users=users, roster=roster,
+            )
+            self.assertIsNone(err3)
+            assert m3 is not None
+
+            # 3. Reload from disk -> all 3 messages persist with timestamps
+            reloaded = load_persistent_messages()
+            self.assertEqual(len(reloaded), 3)
+            fake_st.session_state["messages"] = reloaded
+
+            # 1, 2, 4, 5, 8, 9, 11. Alex logs in -> sees own Math thread (sent=mine, teacher reply=other, XSS escaped),
+            # cannot see Priya's thread even if active_student_id is tampered, and cannot select Drama & Theater
+            app_mod._login_as(users["alex"])
+            fake_st.session_state["active_student_id"] = "20260315"  # Tamper attempt to read Priya
+            fake_st.session_state["msg_selected_subject"] = "Drama & Theater"  # Subject Alex doesn't take
+            fake_st.session_state["active_page"] = "messages"
+            forced_subject = "Math"
+            md_out.clear()
+            selectbox_options.clear()
+            app_mod.main()
+            alex_html = "\n".join(md_out)
+            self.assertNotIn("Drama & Theater", selectbox_options["student_msg_subj_select_alex"])
+            self.assertIn("Can we review Q3?", alex_html)
+            self.assertIn("Sure Alex, come to office hours at 3pm!", alex_html)
+            self.assertNotIn("Priya's private Math note", alex_html)  # 5 & 9. Separate threads
+            self.assertNotIn("<script>alert", alex_html)  # 8. Escaped, not rendered
+            self.assertIn("&lt;script&gt;", alex_html)
+            # 11. Bubble styling: student's sent message uses chat-bubble-mine, teacher's reply uses chat-bubble-other
+            self.assertIn("chat-row-mine", alex_html)
+            self.assertIn("chat-bubble-mine", alex_html)
+            self.assertIn("chat-row-other", alex_html)
+            self.assertIn("chat-bubble-other", alex_html)
+            self.assertIn(str(m1["timestamp"]), alex_html)
+
+            # 10. Subject with no teacher assigned (Alex's Computer Science) -> clear message, no crash
+            forced_subject = "Computer Science"
+            md_out.clear()
+            app_mod.main()
+            cs_html = "\n".join(md_out)
+            self.assertIn("No teacher account is currently assigned", cs_html)
+
+            # 1 & 9. Teacher views Priya -> sees Priya's thread, NOT Alex's thread
+            app_mod._login_as(users["teacher"])
+            app_mod._load_student_from_roster("20260315")
+            fake_st.session_state["active_page"] = "messages"
+            forced_subject = "20260315 — Priya Patel (Grade 11)"
+            md_out.clear()
+            app_mod.main()
+            t_priya_html = "\n".join(md_out)
+            self.assertIn("Priya&#x27;s private Math note", t_priya_html)
+            self.assertNotIn("Can we review Q3?", t_priya_html)
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()

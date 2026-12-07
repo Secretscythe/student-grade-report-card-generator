@@ -480,6 +480,8 @@ CUSTOM_CSS = """
     max-width: 78%;
     font-size: 0.9rem;
     line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .chat-bubble-other {
     background: #ffffff;
@@ -490,6 +492,8 @@ CUSTOM_CSS = """
     max-width: 78%;
     font-size: 0.9rem;
     line-height: 1.45;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
   .chat-meta-mine {
     font-size: 0.72rem;
@@ -1870,6 +1874,7 @@ def main() -> None:
                 reply_text = st.text_input(
                     f"Reply to {student_name} about {t_subj}",
                     placeholder="Write feedback, study tips, or office hours info...",
+                    max_chars=1000,
                     key=f"teacher_msg_input_{target_sid}",
                 )
                 if st.button("📨 Send Reply", type="primary", use_container_width=True):
@@ -1987,6 +1992,7 @@ def main() -> None:
                         f"Message to {t_name}",
                         value=draft_default,
                         placeholder=f"Hi {t_name}, could we talk about my {chosen_msg_subj} grade?",
+                        max_chars=1000,
                         key=f"student_msg_input_{current_user.username}_{chosen_msg_subj}",
                     )
                     if st.button(f"📨 Send Message to {t_name}", type="primary", use_container_width=True):

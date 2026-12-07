@@ -724,6 +724,9 @@ def load_persistent_messages(
     return []
 
 
+MAX_MESSAGE_LENGTH = 1000
+
+
 def add_portal_message(
     messages: list[dict[str, object]],
     *,
@@ -744,6 +747,8 @@ def add_portal_message(
     clean_body = body.strip()
     if not clean_body:
         return (None, "Please enter a message before sending.")
+    if len(clean_body) > MAX_MESSAGE_LENGTH:
+        return (None, f"Message is too long (maximum {MAX_MESSAGE_LENGTH:,} characters).")
     next_id = max((int(m.get("id", 0)) for m in messages), default=0) + 1
     msg: dict[str, object] = {
         "id": next_id,
