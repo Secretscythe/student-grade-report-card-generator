@@ -1876,6 +1876,108 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_admin_account_management_and_auto_load_all_4_checks(self) -> None:
+        """Verify all 4 admin account deletion, empty-state, self-delete block, and auto-load checks."""
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        captions: list[str] = []
+        rerun_called = False
+        chosen_dropdown_val: str | None = None
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.caption = lambda m, **kw: captions.append(str(m))  # type: ignore[attr-defined]
+        fake_st.markdown = fake_st.header = fake_st.subheader = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+        fake_st.button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _rerun() -> None:
+            nonlocal rerun_called
+            rerun_called = True
+
+        def _sb(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            if chosen_dropdown_val and chosen_dropdown_val in options:
+                return chosen_dropdown_val
+            return options[index]
+
+        fake_st.rerun = _rerun  # type: ignore[attr-defined]
+        fake_st.selectbox = _sb  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+            admin_user = fake_st.session_state["users"]["admin"]
+            app_mod._login_as(admin_user)
+
+            # 4. Admin selects Sam in dropdown (without clicking Load Student button) -> auto-loaded
+            fake_st.session_state["active_page"] = "marks"
+            chosen_dropdown_val = "20260209 — Sam Rivera (Grade 12)"
+            rerun_called = False
+            app_mod.main()
+            self.assertEqual(fake_st.session_state["active_student_id"], "20260209")
+            self.assertTrue(rerun_called)
+
+            # 3. Admin tries to delete their own account -> blocked
+            ok_self, msg_self = delete_user_account(
+                fake_st.session_state["users"], "admin", "admin", roster=fake_st.session_state["roster"]
+            )
+            self.assertFalse(ok_self)
+            self.assertIn("cannot delete your own", msg_self.lower())
+            self.assertIn("admin", fake_st.session_state["users"])
+
+            # 2. Delete a user (sam) -> gone after reload from disk
+            ok_del, _ = delete_user_account(
+                fake_st.session_state["users"], "sam", "admin", roster=fake_st.session_state["roster"]
+            )
+            self.assertTrue(ok_del)
+            reloaded_users, reloaded_roster = load_persistent_portal_data()
+            self.assertNotIn("sam", reloaded_users)
+            self.assertNotIn("20260209", reloaded_roster)
+
+            # 1. Account management with NO deletable users -> no crash, clear empty-state message
+            fake_st.session_state["users"] = {"admin": admin_user}
+            save_persistent_portal_data(fake_st.session_state["users"], {})
+            fake_st.session_state["active_page"] = "teachers"
+            captions.clear()
+            app_mod.main()
+            self.assertTrue(any("No other user accounts available to remove" in c for c in captions))
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
