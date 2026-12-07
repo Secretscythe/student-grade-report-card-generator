@@ -577,6 +577,115 @@ class TestGradingCalculations(unittest.TestCase):
         self.assertEqual(len(thread), 1)
         self.assertIn("Math quiz", str(thread[0]["body"]))
 
+    def test_resend_email_sending_no_key_env_only_and_secrets_only(self) -> None:
+        """Verify email flow for no key, env-var-only key, and st.secrets-only key."""
+        import importlib
+        import sys
+        import types
+        from unittest.mock import patch
+
+        class _FakeResponse:
+            status = 200
+
+            def __enter__(self) -> "_FakeResponse":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        def _run_transcript_email_click(
+            *,
+            env_key: str | None,
+            secrets_dict: dict[str, str],
+        ) -> tuple[list[str], list[str], list[str]]:
+            sent_auth_headers: list[str] = []
+            warnings: list[str] = []
+            info_md: list[str] = []
+
+            def _fake_urlopen(req: object, timeout: int = 10) -> _FakeResponse:
+                sent_auth_headers.append(req.get_header("Authorization"))  # type: ignore[attr-defined]
+                return _FakeResponse()
+
+            fake_st = types.ModuleType("streamlit")
+            fake_st.session_state = _SS()  # type: ignore[attr-defined]
+            fake_st.secrets = secrets_dict  # type: ignore[attr-defined]
+            fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+            fake_st.markdown = lambda b, **kw: info_md.append(str(b))  # type: ignore[attr-defined]
+            fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = lambda *a, **kw: None  # type: ignore[attr-defined]
+            fake_st.warning = lambda msg, **kw: warnings.append(str(msg))  # type: ignore[attr-defined]
+            fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+            fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+            fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+            fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+            fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+            fake_st.selectbox = lambda l, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
+            fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+            fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+            fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+            fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+            fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+            fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+            fake_st.button = lambda label, **kw: "Send Transcript to Email" in str(label)  # type: ignore[attr-defined]
+
+            orig_env = os.environ.pop("RESEND_API_KEY", None)
+            if env_key is not None:
+                os.environ["RESEND_API_KEY"] = env_key
+            had_st = "streamlit" in sys.modules
+            orig_st = sys.modules.get("streamlit")
+            sys.modules["streamlit"] = fake_st
+            try:
+                with patch("urllib.request.urlopen", side_effect=_fake_urlopen):
+                    app_mod = importlib.import_module("app")
+                    app_mod._init_state()
+                    app_mod._login_as(fake_st.session_state["users"]["alex"])
+                    fake_st.session_state["active_page"] = "report"
+                    app_mod.main()
+            finally:
+                sys.modules.pop("app", None)
+                if had_st and orig_st is not None:
+                    sys.modules["streamlit"] = orig_st
+                else:
+                    sys.modules.pop("streamlit", None)
+                if orig_env is None:
+                    os.environ.pop("RESEND_API_KEY", None)
+                else:
+                    os.environ["RESEND_API_KEY"] = orig_env
+            return (sent_auth_headers, warnings, info_md)
+
+        # 1. No key anywhere -> no HTTP call, clear warning, no crash
+        auths, warns, _ = _run_transcript_email_click(env_key=None, secrets_dict={})
+        self.assertEqual(auths, [])
+        self.assertTrue(any("Resend API key is required" in w for w in warns))
+
+        # 2. Key ONLY in environment variable -> sends with env Bearer token
+        auths, warns, md = _run_transcript_email_click(env_key="re_env_only_test", secrets_dict={})
+        self.assertEqual(auths, ["Bearer re_env_only_test"])
+        self.assertEqual(warns, [])
+        self.assertTrue(any("Official Transcript emailed" in m for m in md))
+
+        # 3. Key ONLY in st.secrets -> sends with secrets Bearer token
+        auths, warns, md = _run_transcript_email_click(
+            env_key=None,
+            secrets_dict={"RESEND_API_KEY": "re_secrets_only_test"},
+        )
+        self.assertEqual(auths, ["Bearer re_secrets_only_test"])
+        self.assertEqual(warns, [])
+        self.assertTrue(any("Official Transcript emailed" in m for m in md))
+
 
 if __name__ == "__main__":
     unittest.main()
