@@ -744,42 +744,102 @@ def _render_chat_thread_html(
     return f"<div class='chat-box'>{''.join(bubbles)}</div>"
 
 
-def _parse_uploaded_csv(file_text: str) -> list[dict[str, object]]:
-    """Parse an uploaded CSV file with subject marks."""
+def _decode_csv_input(data: str | bytes) -> str:
+    """Decode raw CSV bytes/text handling UTF-8 BOM and Latin-1 fallback."""
+    if isinstance(data, bytes):
+        for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
+            try:
+                return data.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return data.decode("utf-8", errors="replace")
+    return data.lstrip("\ufeff")
+
+
+def _parse_uploaded_csv_with_errors(
+    file_data: str | bytes,
+) -> tuple[list[dict[str, object]], list[str]]:
+    """Parse uploaded CSV subject marks, returning (parsed_rows, error_messages)."""
+    file_text = _decode_csv_input(file_data).strip()
+    if not file_text:
+        return ([], ["CSV file is empty."])
+
     reader = csv.DictReader(io.StringIO(file_text))
-    parsed: list[dict[str, object]] = []
+    if not reader.fieldnames:
+        return ([], ["CSV file is missing a header row."])
+
+    norm_headers = {h.lstrip("\ufeff").strip().lower() for h in reader.fieldnames if h}
+    has_subject_col = bool(norm_headers & {"subject", "subject name", "name"})
+    if not has_subject_col:
+        return ([], ["Missing required 'Subject' column in CSV header."])
+
+    parsed_by_name: dict[str, dict[str, object]] = {}
+    errors: list[str] = []
     next_id = 1000
-    for raw in reader:
-        normalized = {k.strip().lower(): (v or "").strip() for k, v in raw.items() if k}
+
+    for row_num, raw in enumerate(reader, start=2):
+        normalized = {
+            k.lstrip("\ufeff").strip().lower(): (v or "").strip()
+            for k, v in raw.items()
+            if k
+        }
         name = (
             normalized.get("subject")
             or normalized.get("subject name")
             or normalized.get("name")
             or ""
         )
-        marks_str = (
+        if not name:
+            continue
+
+        marks_raw = (
             normalized.get("marks")
-            or normalized.get("marks obtained")
-            or normalized.get("score")
-            or "0"
+            if "marks" in normalized
+            else normalized.get("marks obtained")
+            if "marks obtained" in normalized
+            else normalized.get("score", "")
         )
-        max_str = (
+        max_raw = (
             normalized.get("max marks")
             or normalized.get("max_marks")
             or normalized.get("total")
             or "100"
         )
-        credits_str = normalized.get("credits") or normalized.get("weight") or "1"
-        if not name:
-            continue
+        credits_raw = normalized.get("credits") or normalized.get("weight") or "1"
+
         try:
-            marks_val = float(marks_str)
-            max_val = float(max_str)
-            credits_val = float(credits_str)
+            max_val = float(max_raw)
+            credits_val = float(credits_raw)
         except ValueError:
+            errors.append(f"Row {row_num} ('{name}'): Non-numeric max marks or credits skipped.")
             continue
-        parsed.append(
-            {
+        if max_val <= 0 or credits_val <= 0:
+            errors.append(f"Row {row_num} ('{name}'): Max marks and credits must be greater than 0.")
+            continue
+
+        if marks_raw == "":
+            # Blank marks cell -> treat as ungraded
+            row_obj: dict[str, object] = {
+                "id": next_id,
+                "name": name,
+                "marks": max_val,
+                "max_marks": max_val,
+                "credits": credits_val,
+                "assignments": [],
+                "graded": False,
+            }
+        else:
+            try:
+                marks_val = float(marks_raw)
+            except ValueError:
+                errors.append(f"Row {row_num} ('{name}'): Non-numeric marks '{marks_raw}' skipped.")
+                continue
+            if marks_val < 0 or marks_val > max_val:
+                errors.append(
+                    f"Row {row_num} ('{name}'): Marks ({marks_val:g}) out of valid range 0–{max_val:g}."
+                )
+                continue
+            row_obj = {
                 "id": next_id,
                 "name": name,
                 "marks": marks_val,
@@ -788,9 +848,22 @@ def _parse_uploaded_csv(file_text: str) -> list[dict[str, object]]:
                 "assignments": [],
                 "graded": True,
             }
-        )
-        next_id += 1
-    return parsed
+
+        key = name.strip().lower()
+        if key in parsed_by_name:
+            # Duplicate subject: replace consistently while preserving original ID
+            row_obj["id"] = parsed_by_name[key]["id"]
+        else:
+            next_id += 1
+        parsed_by_name[key] = row_obj
+
+    return (list(parsed_by_name.values()), errors)
+
+
+def _parse_uploaded_csv(file_text: str | bytes) -> list[dict[str, object]]:
+    """Parse an uploaded CSV file with subject marks."""
+    rows, _ = _parse_uploaded_csv_with_errors(file_text)
+    return rows
 
 
 def _render_sidebar_scale_html(scale: str, passing_percentage: int) -> str:

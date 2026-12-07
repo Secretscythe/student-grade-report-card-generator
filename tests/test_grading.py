@@ -2087,6 +2087,90 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_csv_parsing_all_7_checks(self) -> None:
+        """Verify valid CSV, non-numeric skips, blank=ungraded, missing/empty errors, duplicates, BOM/encoding, and bounds."""
+        import importlib
+        import sys
+        import types
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+
+            # 1. Valid file
+            rows, errs = app_mod._parse_uploaded_csv_with_errors(
+                "Subject,Marks,Max Marks,Credits\nMath,92,100,1.0\nScience,45,50,1.5\n"
+            )
+            self.assertEqual(errs, [])
+            self.assertEqual(len(rows), 2)
+            self.assertEqual(rows[0]["name"], "Math")
+            self.assertEqual(rows[0]["marks"], 92.0)
+            self.assertEqual(rows[1]["max_marks"], 50.0)
+
+            # 2. Non-numeric marks ("abc", "N/A") -> skipped & flagged, no crash
+            rows, errs = app_mod._parse_uploaded_csv_with_errors(
+                "Subject,Marks\nMath,abc\nHistory,N/A\nEnglish,88\n"
+            )
+            self.assertEqual([r["name"] for r in rows], ["English"])
+            self.assertEqual(len(errs), 2)
+
+            # 3. Blank marks cell -> treated as ungraded (graded=False)
+            rows, errs = app_mod._parse_uploaded_csv_with_errors(
+                "Subject,Marks,Max Marks\nArt,,100\nMath,90,100\n"
+            )
+            self.assertEqual(errs, [])
+            self.assertEqual(len(rows), 2)
+            self.assertFalse(rows[0]["graded"])
+            self.assertTrue(app_mod._is_ungraded(rows[0]))
+            self.assertTrue(rows[1]["graded"])
+
+            # 4. Missing columns or empty file -> clear error
+            rows_empty, errs_empty = app_mod._parse_uploaded_csv_with_errors("")
+            self.assertEqual(rows_empty, [])
+            self.assertTrue(any("empty" in e.lower() for e in errs_empty))
+
+            rows_missing, errs_missing = app_mod._parse_uploaded_csv_with_errors("Foo,Bar\n1,2\n")
+            self.assertEqual(rows_missing, [])
+            self.assertTrue(any("missing required 'subject'" in e.lower() for e in errs_missing))
+
+            # 5. Duplicate subjects -> handled consistently (single entry kept with latest valid value)
+            rows_dup, errs_dup = app_mod._parse_uploaded_csv_with_errors(
+                "Subject,Marks\nMath,70\nmath,95\n"
+            )
+            self.assertEqual(errs_dup, [])
+            self.assertEqual(len(rows_dup), 1)
+            self.assertEqual(rows_dup[0]["marks"], 95.0)
+
+            # 6. Extra whitespace, UTF-8 BOM, and Latin-1 encoded bytes -> parsed correctly
+            bom_csv = "\ufeff  Subject  ,  Marks  , Max Marks \n  Français  , 87 , 100 \n"
+            rows_bom, errs_bom = app_mod._parse_uploaded_csv_with_errors(bom_csv)
+            self.assertEqual(errs_bom, [])
+            self.assertEqual(rows_bom[0]["name"], "Français")
+            self.assertEqual(rows_bom[0]["marks"], 87.0)
+
+            latin1_bytes = "Subject,Marks\nEspañol,91\n".encode("latin-1")
+            rows_lat, errs_lat = app_mod._parse_uploaded_csv_with_errors(latin1_bytes)
+            self.assertEqual(errs_lat, [])
+            self.assertEqual(rows_lat[0]["name"], "Español")
+            self.assertEqual(rows_lat[0]["marks"], 91.0)
+
+            # 7. Marks above max_marks or negative -> rejected & flagged
+            rows_oob, errs_oob = app_mod._parse_uploaded_csv_with_errors(
+                "Subject,Marks,Max Marks\nMath,105,100\nScience,-5,100\nHistory,82,100\n"
+            )
+            self.assertEqual([r["name"] for r in rows_oob], ["History"])
+            self.assertEqual(len(errs_oob), 2)
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
