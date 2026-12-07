@@ -1099,6 +1099,165 @@ class TestGradingCalculations(unittest.TestCase):
             else:
                 sys.modules.pop("streamlit", None)
 
+    def test_what_if_drop_simulator_all_11_checks(self) -> None:
+        """Verify all 11 What-If low-grade drop simulator scenarios end-to-end."""
+        import copy
+        import importlib
+        import sys
+        import types
+
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        expander_labels: list[str] = []
+        button_labels: list[str] = []
+        md_out: list[str] = []
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.selectbox = lambda l, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _expander(label: str, **kw: object) -> _Ctx:
+            expander_labels.append(str(label))
+            return _Ctx()
+
+        def _button(label: str, **kw: object) -> bool:
+            button_labels.append(str(label))
+            return False
+
+        fake_st.expander = _expander  # type: ignore[attr-defined]
+        fake_st.button = _button  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+
+            # 2, 3, 4, 5. Per-subject assignment drop edge cases
+            subjs = [
+                {
+                    "id": 1, "name": "Math", "marks": 70.0, "max_marks": 100.0, "credits": 1.0, "graded": True,
+                    "assignments": [
+                        {"id": 1, "title": "Math — Quiz A", "score": 50.0},
+                        {"id": 2, "title": "Math — Quiz B", "score": 50.0},  # Tied for lowest
+                        {"id": 3, "title": "Math — Exam", "score": 110.0},
+                    ],
+                },
+                {
+                    "id": 2, "name": "Science", "marks": 85.0, "max_marks": 100.0, "credits": 1.0, "graded": True,
+                    "assignments": [{"id": 1, "title": "Science — Lab 1", "score": 85.0}],  # Only 1 assignment
+                },
+                {
+                    "id": 3, "name": "History", "marks": 90.0, "max_marks": 100.0, "credits": 1.0, "graded": True,
+                    "assignments": [],  # No assignments
+                },
+            ]
+            orig_snapshot = copy.deepcopy(subjs)
+
+            # 2 & 5. Drop Math's lowest (two tied at 50) -> drops exactly ONE (Quiz A) consistently, only Math changes
+            sim_m, info_m = app_mod._apply_subject_low_grade_drop(subjs, "Math")
+            self.assertIsNotNone(info_m)
+            assert info_m is not None
+            self.assertEqual(info_m["title"], "Quiz A")
+            self.assertEqual(len(sim_m[0]["assignments"]), 2)  # Only 1 of the two tied 50s dropped
+            self.assertEqual(sim_m[1]["marks"], 85.0)  # Science untouched
+            self.assertEqual(sim_m[2]["marks"], 90.0)  # History untouched
+            self.assertEqual(subjs, orig_snapshot)  # Original data unchanged
+
+            # 3. Subject with only 1 assignment -> safe no-op (no drop)
+            sim_s, info_s = app_mod._apply_subject_low_grade_drop(subjs, "Science")
+            self.assertIsNone(info_s)
+            self.assertEqual(sim_s[1]["marks"], 85.0)
+
+            # 4. Subject with no assignments -> no crash, no drop
+            sim_h, info_h = app_mod._apply_subject_low_grade_drop(subjs, "History")
+            self.assertIsNone(info_h)
+            self.assertEqual(sim_h[2]["marks"], 90.0)
+
+            # 1, 7, 8. Drop overall lowest subject for Alex -> excluded from report, saved roster & disk untouched, restore works
+            app_mod._login_as(fake_st.session_state["users"]["alex"])
+            alex_roster_before = copy.deepcopy(fake_st.session_state["roster"]["20260104"])
+            fake_st.session_state["drop_lowest_grade"] = True
+            fake_st.session_state["active_page"] = "report"
+            md_out.clear()
+            app_mod.main()
+            self.assertTrue(any("Dropped lowest subject" in m for m in md_out))
+            self.assertEqual(fake_st.session_state["roster"]["20260104"], alex_roster_before)
+            # Reload from disk while drop is active -> saved grades untouched
+            _, disk_roster = load_persistent_portal_data()
+            self.assertEqual(len(disk_roster["20260104"]["subjects"]), 6)
+            # 7. Restore turns off drop mode
+            fake_st.session_state["drop_lowest_grade"] = False
+            md_out.clear()
+            app_mod.main()
+            self.assertFalse(any("Dropped lowest subject" in m for m in md_out))
+
+            # 6. Only 1 graded subject -> overall lowest drop option is unavailable
+            fake_st.session_state["subjects"] = [
+                {"id": 1, "name": "Math", "marks": 82.0, "max_marks": 100.0, "credits": 1.0, "graded": True, "assignments": []},
+                {"id": 2, "name": "Art", "marks": 100.0, "max_marks": 100.0, "credits": 1.0, "graded": False, "assignments": []},
+            ]
+            fake_st.session_state["active_page"] = "marks"
+            button_labels.clear()
+            app_mod.main()
+            self.assertFalse(any("Remove Overall Lowest Subject" in b for b in button_labels))
+
+            # 9. Teacher opens portal -> What-If Simulator is NOT available
+            app_mod._login_as(fake_st.session_state["users"]["teacher"])
+            fake_st.session_state["active_page"] = "marks"
+            expander_labels.clear()
+            button_labels.clear()
+            app_mod.main()
+            self.assertFalse(any("What-If Simulator" in e for e in expander_labels))
+            self.assertFalse(any("Remove Overall Lowest Subject" in b for b in button_labels))
+
+            # 10 & 11. Admin uses overall lowest drop -> works; switching students resets drop state
+            app_mod._login_as(fake_st.session_state["users"]["admin"])
+            app_mod._load_student_from_roster("20260104")
+            fake_st.session_state["drop_lowest_grade"] = True
+            fake_st.session_state["drop_subject_low_grade"] = "Math"
+            fake_st.session_state["active_page"] = "report"
+            md_out.clear()
+            app_mod.main()
+            self.assertTrue(any("Dropped lowest subject" in m for m in md_out))
+            # Switch student to Sam (20260209) -> drop state must NOT leak
+            app_mod._load_student_from_roster("20260209")
+            self.assertFalse(fake_st.session_state["drop_lowest_grade"])
+            self.assertIsNone(fake_st.session_state["drop_subject_low_grade"])
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
 
 if __name__ == "__main__":
     unittest.main()
