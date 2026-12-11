@@ -25,7 +25,10 @@ if (
     or not hasattr(_auth_mod, "verify_and_consume_recovery_code")
 ):
     importlib.reload(_auth_mod)
-if not hasattr(_grading_mod, "calculate_needed_next_score"):
+if (
+    not hasattr(_grading_mod, "calculate_needed_next_score")
+    or not hasattr(_grading_mod, "get_failed_students_in_subject_by_school")
+):
     importlib.reload(_grading_mod)
 
 from auth import (
@@ -65,11 +68,17 @@ from grading import (
     SubjectInput,
     calculate_needed_next_score,
     calculate_report_card,
+    export_query_rows_csv,
     export_report_card_csv,
     export_report_card_html,
+    get_failed_students_in_class,
+    get_failed_students_in_subject_by_school,
+    get_grade_level_all_students_marks,
     get_grade_tier_colors,
     get_honor_standing,
     get_letter_grade_and_gpa,
+    get_student_all_marks,
+    get_subject_marks_all_students,
     validate_subjects,
 )
 
@@ -1701,12 +1710,12 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    # Top Navigation Bar (Administrator gets separate Student & Teacher pages; Students/Teachers get Messages)
+    # Top Navigation Bar (Administrator gets separate Student, Teacher, & Queries pages; Students/Teachers get Messages)
     if is_admin:
-        nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.8, 1.8, 1.8, 1.2])
+        nav_col1, nav_col2, nav_col3, nav_col4, nav_col5 = st.columns([1.6, 1.6, 1.6, 1.6, 1.1])
         with nav_col1:
             if st.button(
-                "🎓 Students: Grades",
+                "🎓 Grades",
                 type="primary" if st.session_state.active_page == "marks" else "secondary",
                 use_container_width=True,
             ):
@@ -1714,7 +1723,7 @@ def main() -> None:
                 st.rerun()
         with nav_col2:
             if st.button(
-                "📜 Students: Transcript",
+                "📜 Transcript",
                 type="primary" if st.session_state.active_page == "report" else "secondary",
                 use_container_width=True,
             ):
@@ -1723,13 +1732,21 @@ def main() -> None:
                 st.rerun()
         with nav_col3:
             if st.button(
-                "👩‍🏫 Teachers Section",
+                "👩‍🏫 Teachers",
                 type="primary" if st.session_state.active_page == "teachers" else "secondary",
                 use_container_width=True,
             ):
                 st.session_state.active_page = "teachers"
                 st.rerun()
         with nav_col4:
+            if st.button(
+                "📊 Reports",
+                type="primary" if st.session_state.active_page == "queries" else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state.active_page = "queries"
+                st.rerun()
+        with nav_col5:
             if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
                 _logout_user()
                 st.rerun()
@@ -1822,6 +1839,392 @@ def main() -> None:
                             st.rerun()
                         else:
                             st.error(msg)
+        return
+
+    # =========================================================================
+    # ADMINISTRATOR ONLY — REPORTS & QUERIES PAGE
+    # =========================================================================
+    if is_admin and st.session_state.active_page == "queries":
+        with _card_container():
+            st.markdown("### 📊 Administrator Reports & Grade Queries")
+            st.markdown(
+                "<div class='info-strip'>🔒 <strong>Administrator Only:</strong> Run school-wide student, "
+                "subject, grade-level, and failing-student reports across the entire roster.</div>",
+                unsafe_allow_html=True,
+            )
+
+            if not st.session_state.roster:
+                st.warning("📋 No students are currently registered in the school roster.")
+                return
+
+            query_options = [
+                "1. Particular Student — All Marks",
+                "2. Particular Subject — All Students' Marks",
+                "3. Particular Grade — All Students' Marks",
+                "4. Failed Students in a Class",
+                "5. Failed Students in a Subject by School",
+            ]
+            selected_query = st.selectbox(
+                "Choose a Report Query",
+                options=query_options,
+                key="admin_query_type_select",
+            )
+
+            # Collect dynamic filter choices from the live roster
+            all_schools = sorted(
+                {str(rec.get("school_name", DEFAULT_SCHOOL)).strip() for rec in st.session_state.roster.values()}
+            )
+            all_grades = sorted(
+                {str(rec.get("grade_level", "Grade 11")).strip() for rec in st.session_state.roster.values()}
+            )
+            roster_subjects = sorted(
+                {
+                    str(s.get("name", "")).strip()
+                    for rec in st.session_state.roster.values()
+                    for s in (rec.get("subjects") or [])  # type: ignore[union-attr]
+                    if isinstance(s, dict) and str(s.get("name", "")).strip()
+                }
+            )
+            subject_choices = roster_subjects or list(ALL_SUBJECT_OPTIONS)
+
+            # -----------------------------------------------------------------
+            # QUERY 1: Particular Student — All Marks
+            # -----------------------------------------------------------------
+            if selected_query == query_options[0]:
+                student_labels = [
+                    f"{sid} — {rec['student_name']} ({rec['grade_level']} • {rec.get('school_name', DEFAULT_SCHOOL)})"
+                    for sid, rec in st.session_state.roster.items()
+                ]
+                chosen_s_label = st.selectbox(
+                    "Select Student",
+                    options=student_labels,
+                    key="admin_q1_student_select",
+                )
+                q1_sid = chosen_s_label.split(" — ")[0]
+                q1_rows = get_student_all_marks(
+                    st.session_state.roster,
+                    q1_sid,
+                    passing_percentage=float(passing_percentage),
+                    scale=scale,
+                )
+                if not q1_rows:
+                    st.info("No subjects found for this student.")
+                else:
+                    tr_html = []
+                    csv_rows: list[list[object]] = []
+                    for item in q1_rows:
+                        if item["percentage"] is None:
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['subject']))}</strong></td>"
+                                f"<td class='rc-num' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-num' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center'><span class='honor-pill'>UNGRADED</span></td></tr>"
+                            )
+                            csv_rows.append([item["subject"], "-", "-", "-", "UNGRADED"])
+                        else:
+                            g_bg, g_fg, _ = get_grade_tier_colors(str(item["letter_grade"]))
+                            p_cls = "pill-pass" if item["passed"] else "pill-fail"
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['subject']))}</strong></td>"
+                                f"<td class='rc-num'>{float(item['marks_obtained']):g} / {float(item['max_marks']):g}</td>"
+                                f"<td class='rc-num'><strong>{float(item['percentage']):.2f}%</strong></td>"
+                                f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(str(item['letter_grade']))}</span></td>"
+                                f"<td class='rc-center'><span class='{p_cls}'>{html.escape(str(item['status']))}</span></td></tr>"
+                            )
+                            csv_rows.append([
+                                item["subject"],
+                                f"{float(item['marks_obtained']):g} / {float(item['max_marks']):g}",
+                                f"{float(item['percentage']):.2f}%",
+                                item["letter_grade"],
+                                item["status"],
+                            ])
+                    st.markdown(
+                        "<table class='rc-table'><thead><tr>"
+                        "<th>Subject</th><th class='rc-num'>Marks</th><th class='rc-num'>Percentage</th>"
+                        "<th class='rc-center'>Grade</th><th class='rc-center'>Status</th>"
+                        f"</tr></thead><tbody>{''.join(tr_html)}</tbody></table>",
+                        unsafe_allow_html=True,
+                    )
+                    st.download_button(
+                        "📥 Export Student Marks (.csv)",
+                        data=export_query_rows_csv(
+                            ["Subject", "Marks", "Percentage", "Grade", "Status"], csv_rows
+                        ).encode("utf-8"),
+                        file_name=f"student_{q1_sid}_all_marks.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+
+            # -----------------------------------------------------------------
+            # QUERY 2: Particular Subject — All Students' Marks
+            # -----------------------------------------------------------------
+            elif selected_query == query_options[1]:
+                q2_subj = st.selectbox(
+                    "Select Subject",
+                    options=subject_choices,
+                    key="admin_q2_subject_select",
+                )
+                q2_rows = get_subject_marks_all_students(
+                    st.session_state.roster,
+                    q2_subj,
+                    passing_percentage=float(passing_percentage),
+                    scale=scale,
+                )
+                if not q2_rows:
+                    st.info(f"No students are currently enrolled in **{q2_subj}**.")
+                else:
+                    graded_pcts = [float(r["percentage"]) for r in q2_rows if r["percentage"] is not None]
+                    avg_txt = f"{sum(graded_pcts) / len(graded_pcts):.2f}%" if graded_pcts else "N/A"
+                    st.caption(f"Showing **{len(q2_rows)}** student(s) in **{q2_subj}** • Subject Average: **{avg_txt}**")
+                    tr_html = []
+                    csv_rows = []
+                    for item in q2_rows:
+                        if item["percentage"] is None:
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                                f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                                f"<td>{html.escape(str(item['grade_level']))}</td>"
+                                f"<td>{html.escape(str(item['school_name']))}</td>"
+                                f"<td class='rc-num' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center'><span class='honor-pill'>UNGRADED</span></td></tr>"
+                            )
+                            csv_rows.append([item["student_id"], item["student_name"], item["grade_level"], item["school_name"], "-", "-", "UNGRADED"])
+                        else:
+                            g_bg, g_fg, _ = get_grade_tier_colors(str(item["letter_grade"]))
+                            p_cls = "pill-pass" if item["passed"] else "pill-fail"
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                                f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                                f"<td>{html.escape(str(item['grade_level']))}</td>"
+                                f"<td>{html.escape(str(item['school_name']))}</td>"
+                                f"<td class='rc-num'><strong>{float(item['marks_obtained']):g} / {float(item['max_marks']):g}</strong> ({float(item['percentage']):.1f}%)</td>"
+                                f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(str(item['letter_grade']))}</span></td>"
+                                f"<td class='rc-center'><span class='{p_cls}'>{html.escape(str(item['status']))}</span></td></tr>"
+                            )
+                            csv_rows.append([
+                                item["student_id"], item["student_name"], item["grade_level"], item["school_name"],
+                                f"{float(item['marks_obtained']):g}/{float(item['max_marks']):g} ({float(item['percentage']):.2f}%)",
+                                item["letter_grade"], item["status"],
+                            ])
+                    st.markdown(
+                        "<table class='rc-table'><thead><tr>"
+                        "<th>Student</th><th>Grade</th><th>School</th>"
+                        "<th class='rc-num'>Marks</th><th class='rc-center'>Letter</th><th class='rc-center'>Status</th>"
+                        f"</tr></thead><tbody>{''.join(tr_html)}</tbody></table>",
+                        unsafe_allow_html=True,
+                    )
+                    st.download_button(
+                        f"📥 Export {q2_subj} Marks (.csv)",
+                        data=export_query_rows_csv(
+                            ["Student ID", "Student Name", "Grade", "School", "Marks", "Letter", "Status"], csv_rows
+                        ).encode("utf-8"),
+                        file_name=f"subject_{q2_subj.lower().replace(' ', '_')}_all_students.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+
+            # -----------------------------------------------------------------
+            # QUERY 3: Particular Grade — All Students' Marks
+            # -----------------------------------------------------------------
+            elif selected_query == query_options[2]:
+                q3_grade = st.selectbox(
+                    "Select Grade Level",
+                    options=all_grades,
+                    key="admin_q3_grade_select",
+                )
+                q3_rows = get_grade_level_all_students_marks(
+                    st.session_state.roster,
+                    q3_grade,
+                    passing_percentage=float(passing_percentage),
+                    scale=scale,
+                    require_all_subjects_pass=require_all_subjects_pass,
+                )
+                if not q3_rows:
+                    st.info(f"No students found in **{q3_grade}**.")
+                else:
+                    tr_html = []
+                    csv_rows = []
+                    for item in q3_rows:
+                        s_map = item["subject_marks"]
+                        subj_summary = ", ".join(
+                            f"{k}: {'-' if v is None else f'{v:.0f}%'}"
+                            for k, v in s_map.items()  # type: ignore[union-attr]
+                        )
+                        if item["overall_percentage"] is None:
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                                f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                                f"<td style='font-size:0.82rem;'>{html.escape(subj_summary)}</td>"
+                                f"<td class='rc-num' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center' style='color:#94a3b8;'>-</td>"
+                                f"<td class='rc-center'><span class='honor-pill'>UNGRADED</span></td></tr>"
+                            )
+                            csv_rows.append([item["student_id"], item["student_name"], q3_grade, subj_summary, "-", "-", "UNGRADED"])
+                        else:
+                            g_bg, g_fg, _ = get_grade_tier_colors(str(item["letter_grade"]))
+                            p_cls = "pill-pass" if item["passed"] else "pill-fail"
+                            tr_html.append(
+                                f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                                f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                                f"<td style='font-size:0.82rem;'>{html.escape(subj_summary)}</td>"
+                                f"<td class='rc-num'><strong>{float(item['overall_percentage']):.1f}%</strong> (GPA {float(item['gpa']):.2f})</td>"
+                                f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(str(item['letter_grade']))}</span></td>"
+                                f"<td class='rc-center'><span class='{p_cls}'>{html.escape(str(item['status']))}</span></td></tr>"
+                            )
+                            csv_rows.append([
+                                item["student_id"], item["student_name"], q3_grade, subj_summary,
+                                f"{float(item['overall_percentage']):.2f}%", f"{float(item['gpa']):.2f}", item["status"],
+                            ])
+                    st.markdown(
+                        "<table class='rc-table'><thead><tr>"
+                        "<th>Student</th><th>Subject Marks</th><th class='rc-num'>Overall / GPA</th>"
+                        "<th class='rc-center'>Letter</th><th class='rc-center'>Status</th>"
+                        f"</tr></thead><tbody>{''.join(tr_html)}</tbody></table>",
+                        unsafe_allow_html=True,
+                    )
+                    st.download_button(
+                        f"📥 Export {q3_grade} Marks (.csv)",
+                        data=export_query_rows_csv(
+                            ["Student ID", "Student Name", "Grade", "Subject Marks", "Overall %", "GPA", "Status"], csv_rows
+                        ).encode("utf-8"),
+                        file_name=f"{q3_grade.lower().replace(' ', '_')}_all_students.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+
+            # -----------------------------------------------------------------
+            # QUERY 4: Failed Students in a Class
+            # -----------------------------------------------------------------
+            elif selected_query == query_options[3]:
+                q4_c1, q4_c2 = st.columns(2)
+                with q4_c1:
+                    q4_grade = st.selectbox(
+                        "Class / Grade Level",
+                        options=all_grades,
+                        key="admin_q4_grade_select",
+                    )
+                with q4_c2:
+                    q4_subj = st.selectbox(
+                        "Subject Filter",
+                        options=["All Subjects", *subject_choices],
+                        key="admin_q4_subject_select",
+                    )
+                q4_rows = get_failed_students_in_class(
+                    st.session_state.roster,
+                    q4_grade,
+                    subject_name=None if q4_subj == "All Subjects" else q4_subj,
+                    passing_percentage=float(passing_percentage),
+                    scale=scale,
+                    require_all_subjects_pass=require_all_subjects_pass,
+                )
+                if not q4_rows:
+                    st.markdown(
+                        f"<div class='info-strip'>✅ No failed students in <strong>{html.escape(q4_grade)}</strong>"
+                        + (f" ({html.escape(q4_subj)})" if q4_subj != "All Subjects" else "")
+                        + f" at the {passing_percentage}% passing cutoff.</div>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    tr_html = []
+                    csv_rows = []
+                    for item in q4_rows:
+                        if q4_subj == "All Subjects":
+                            detail = ", ".join(item.get("failed_subjects", [])) or "Below overall cutoff"  # type: ignore[arg-type]
+                            pct_str = f"{float(item['overall_percentage']):.1f}%"
+                        else:
+                            detail = f"{item['subject']}: {float(item['marks_obtained']):g}/{float(item['max_marks']):g}"
+                            pct_str = f"{float(item['percentage']):.1f}%"
+                        tr_html.append(
+                            f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                            f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                            f"<td>{html.escape(str(item['school_name']))}</td>"
+                            f"<td>{html.escape(detail)}</td>"
+                            f"<td class='rc-num'><strong>{pct_str}</strong></td>"
+                            f"<td class='rc-center'><span class='pill-fail'>FAIL</span></td></tr>"
+                        )
+                        csv_rows.append([item["student_id"], item["student_name"], q4_grade, item["school_name"], detail, pct_str, "FAIL"])
+                    st.markdown(
+                        "<table class='rc-table'><thead><tr>"
+                        "<th>Student</th><th>School</th><th>Failed Subject(s)</th>"
+                        "<th class='rc-num'>Score</th><th class='rc-center'>Status</th>"
+                        f"</tr></thead><tbody>{''.join(tr_html)}</tbody></table>",
+                        unsafe_allow_html=True,
+                    )
+                    st.download_button(
+                        "📥 Export Failed Students in Class (.csv)",
+                        data=export_query_rows_csv(
+                            ["Student ID", "Student Name", "Grade", "School", "Failed Subject(s)", "Score", "Status"], csv_rows
+                        ).encode("utf-8"),
+                        file_name=f"failed_{q4_grade.lower().replace(' ', '_')}.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+
+            # -----------------------------------------------------------------
+            # QUERY 5: Failed Students in a Subject by School
+            # -----------------------------------------------------------------
+            elif selected_query == query_options[4]:
+                q5_c1, q5_c2 = st.columns(2)
+                with q5_c1:
+                    q5_school = st.selectbox(
+                        "Select School",
+                        options=all_schools,
+                        key="admin_q5_school_select",
+                    )
+                with q5_c2:
+                    q5_subj = st.selectbox(
+                        "Select Subject",
+                        options=subject_choices,
+                        key="admin_q5_subject_select",
+                    )
+                q5_rows = get_failed_students_in_subject_by_school(
+                    st.session_state.roster,
+                    q5_school,
+                    q5_subj,
+                    passing_percentage=float(passing_percentage),
+                    scale=scale,
+                )
+                if not q5_rows:
+                    st.markdown(
+                        f"<div class='info-strip'>✅ No failed students in <strong>{html.escape(q5_subj)}</strong> "
+                        f"at <strong>{html.escape(q5_school)}</strong> (cutoff: {passing_percentage}%).</div>",
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    tr_html = []
+                    csv_rows = []
+                    for item in q5_rows:
+                        tr_html.append(
+                            f"<tr><td><strong>{html.escape(str(item['student_name']))}</strong> "
+                            f"<span style='color:#64748b;'>({html.escape(str(item['student_id']))})</span></td>"
+                            f"<td>{html.escape(str(item['grade_level']))}</td>"
+                            f"<td class='rc-num'><strong>{float(item['marks_obtained']):g} / {float(item['max_marks']):g}</strong> ({float(item['percentage']):.1f}%)</td>"
+                            f"<td class='rc-center'><span class='grade-badge' style='background:#fef2f2;color:#b91c1c;'>{html.escape(str(item['letter_grade']))}</span></td>"
+                            f"<td class='rc-center'><span class='pill-fail'>FAIL</span></td></tr>"
+                        )
+                        csv_rows.append([
+                            item["student_id"], item["student_name"], item["grade_level"], q5_school, q5_subj,
+                            f"{float(item['marks_obtained']):g}/{float(item['max_marks']):g}",
+                            f"{float(item['percentage']):.2f}%", item["letter_grade"], "FAIL",
+                        ])
+                    st.markdown(
+                        "<table class='rc-table'><thead><tr>"
+                        "<th>Student</th><th>Grade</th><th class='rc-num'>Marks</th>"
+                        "<th class='rc-center'>Letter</th><th class='rc-center'>Status</th>"
+                        f"</tr></thead><tbody>{''.join(tr_html)}</tbody></table>",
+                        unsafe_allow_html=True,
+                    )
+                    st.download_button(
+                        f"📥 Export Failed {q5_subj} Students (.csv)",
+                        data=export_query_rows_csv(
+                            ["Student ID", "Student Name", "Grade", "School", "Subject", "Marks", "Percentage", "Letter", "Status"], csv_rows
+                        ).encode("utf-8"),
+                        file_name=f"failed_{q5_subj.lower().replace(' ', '_')}_school.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
         return
 
     # Teacher / Admin Student Selector (Only shown on Student pages)

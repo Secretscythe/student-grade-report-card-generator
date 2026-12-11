@@ -721,3 +721,340 @@ def export_report_card_html(summary: ReportCardSummary, generated_date: str) -> 
 </html>
 """
 
+
+def _row_is_ungraded(row: dict[str, object]) -> bool:
+    """Return True if a roster subject row has no grades entered yet."""
+    assigns = row.get("assignments")
+    if isinstance(assigns, list) and assigns:
+        return False
+    return row.get("graded") is False
+
+
+def _row_safe_max_marks(row: dict[str, object]) -> float:
+    """Return a positive max_marks value for a roster subject row."""
+    raw = row.get("max_marks")
+    try:
+        val = float(raw) if raw is not None else 100.0
+    except (TypeError, ValueError):
+        return 100.0
+    return val if val > 0 else 100.0
+
+
+def _row_effective_marks(row: dict[str, object]) -> float:
+    """Return the effective marks for a subject row (averaging assignments if present)."""
+    assigns = row.get("assignments")
+    if isinstance(assigns, list) and assigns:
+        return round(sum(float(a["score"]) for a in assigns) / len(assigns), 2)
+    return round(float(row.get("marks", 0.0)), 2)
+
+
+def get_student_all_marks(
+    roster: dict[str, dict[str, object]],
+    student_id: str,
+    *,
+    passing_percentage: float = 60.0,
+    scale: str = SCALE_PLUS_MINUS,
+) -> list[dict[str, object]]:
+    """1. Get all subject marks for a particular student."""
+    rec = roster.get(student_id.strip())
+    if not isinstance(rec, dict):
+        return []
+    raw_subjects = rec.get("subjects")
+    if not isinstance(raw_subjects, list):
+        return []
+
+    results: list[dict[str, object]] = []
+    for row in raw_subjects:
+        if not isinstance(row, dict):
+            continue
+        subj_name = str(row.get("name", "")).strip()
+        if _row_is_ungraded(row):
+            results.append(
+                {
+                    "subject": subj_name,
+                    "marks_obtained": None,
+                    "max_marks": _row_safe_max_marks(row),
+                    "percentage": None,
+                    "letter_grade": "-",
+                    "passed": None,
+                    "status": "UNGRADED",
+                }
+            )
+            continue
+        marks = _row_effective_marks(row)
+        max_m = _row_safe_max_marks(row)
+        pct = round((marks / max_m) * 100.0, 2)
+        letter, gpa_pts = get_letter_grade_and_gpa(
+            pct, passing_percentage=passing_percentage, scale=scale
+        )
+        passed = pct >= passing_percentage
+        results.append(
+            {
+                "subject": subj_name,
+                "marks_obtained": marks,
+                "max_marks": max_m,
+                "percentage": pct,
+                "letter_grade": letter,
+                "gpa_points": gpa_pts,
+                "passed": passed,
+                "status": "PASS" if passed else "FAIL",
+            }
+        )
+    return results
+
+
+def get_subject_marks_all_students(
+    roster: dict[str, dict[str, object]],
+    subject_name: str,
+    *,
+    passing_percentage: float = 60.0,
+    scale: str = SCALE_PLUS_MINUS,
+    school_name: str | None = None,
+    grade_level: str | None = None,
+) -> list[dict[str, object]]:
+    """2. Get marks in a particular subject for all enrolled students."""
+    target_subj = subject_name.strip().lower()
+    target_school = school_name.strip().lower() if school_name else ""
+    target_grade = grade_level.strip().lower() if grade_level else ""
+    if not target_subj:
+        return []
+
+    rows: list[dict[str, object]] = []
+    for sid, rec in roster.items():
+        if not isinstance(rec, dict):
+            continue
+        s_school = str(rec.get("school_name", "")).strip()
+        s_grade = str(rec.get("grade_level", "")).strip()
+        if target_school and s_school.lower() != target_school:
+            continue
+        if target_grade and s_grade.lower() != target_grade:
+            continue
+        raw_subjects = rec.get("subjects")
+        if not isinstance(raw_subjects, list):
+            continue
+        for subj_row in raw_subjects:
+            if not isinstance(subj_row, dict):
+                continue
+            if str(subj_row.get("name", "")).strip().lower() != target_subj:
+                continue
+            if _row_is_ungraded(subj_row):
+                rows.append(
+                    {
+                        "student_id": str(sid),
+                        "student_name": str(rec.get("student_name", "Student")),
+                        "school_name": s_school,
+                        "grade_level": s_grade,
+                        "subject": str(subj_row.get("name", subject_name)).strip(),
+                        "marks_obtained": None,
+                        "max_marks": _row_safe_max_marks(subj_row),
+                        "percentage": None,
+                        "letter_grade": "-",
+                        "passed": None,
+                        "status": "UNGRADED",
+                    }
+                )
+            else:
+                marks = _row_effective_marks(subj_row)
+                max_m = _row_safe_max_marks(subj_row)
+                pct = round((marks / max_m) * 100.0, 2)
+                letter, _ = get_letter_grade_and_gpa(
+                    pct, passing_percentage=passing_percentage, scale=scale
+                )
+                passed = pct >= passing_percentage
+                rows.append(
+                    {
+                        "student_id": str(sid),
+                        "student_name": str(rec.get("student_name", "Student")),
+                        "school_name": s_school,
+                        "grade_level": s_grade,
+                        "subject": str(subj_row.get("name", subject_name)).strip(),
+                        "marks_obtained": marks,
+                        "max_marks": max_m,
+                        "percentage": pct,
+                        "letter_grade": letter,
+                        "passed": passed,
+                        "status": "PASS" if passed else "FAIL",
+                    }
+                )
+            break
+
+    rows.sort(
+        key=lambda r: (
+            r["percentage"] is not None,
+            float(r["percentage"]) if r["percentage"] is not None else -1.0,
+        ),
+        reverse=True,
+    )
+    return rows
+
+
+def get_grade_level_all_students_marks(
+    roster: dict[str, dict[str, object]],
+    grade_level: str,
+    *,
+    passing_percentage: float = 60.0,
+    scale: str = SCALE_PLUS_MINUS,
+    require_all_subjects_pass: bool = True,
+    school_name: str | None = None,
+) -> list[dict[str, object]]:
+    """3. Get marks and overall summary for all students in a particular grade level."""
+    target_grade = grade_level.strip().lower()
+    target_school = school_name.strip().lower() if school_name else ""
+    if not target_grade:
+        return []
+
+    results: list[dict[str, object]] = []
+    for sid, rec in roster.items():
+        if not isinstance(rec, dict):
+            continue
+        s_grade = str(rec.get("grade_level", "")).strip()
+        s_school = str(rec.get("school_name", "")).strip()
+        if s_grade.lower() != target_grade:
+            continue
+        if target_school and s_school.lower() != target_school:
+            continue
+
+        raw_subjects = rec.get("subjects")
+        graded_inputs: list[SubjectInput] = []
+        subject_marks: dict[str, float | None] = {}
+        if isinstance(raw_subjects, list):
+            for srow in raw_subjects:
+                if not isinstance(srow, dict):
+                    continue
+                sname = str(srow.get("name", "")).strip()
+                if _row_is_ungraded(srow):
+                    subject_marks[sname] = None
+                    continue
+                marks = _row_effective_marks(srow)
+                max_m = _row_safe_max_marks(srow)
+                subject_marks[sname] = round((marks / max_m) * 100.0, 2)
+                graded_inputs.append(
+                    SubjectInput(
+                        name=sname,
+                        marks_obtained=marks,
+                        max_marks=max_m,
+                        credits=float(srow.get("credits") or 1.0),
+                    )
+                )
+
+        if graded_inputs:
+            summary = calculate_report_card(
+                graded_inputs,
+                student_name=str(rec.get("student_name", "Student")),
+                student_id=str(sid),
+                grade_level=s_grade,
+                school_name=s_school,
+                passing_percentage=passing_percentage,
+                scale=scale,
+                require_all_subjects_pass=require_all_subjects_pass,
+            )
+            results.append(
+                {
+                    "student_id": str(sid),
+                    "student_name": summary.student_name,
+                    "school_name": s_school,
+                    "grade_level": s_grade,
+                    "subject_marks": subject_marks,
+                    "overall_percentage": summary.overall_percentage,
+                    "letter_grade": summary.overall_letter_grade,
+                    "gpa": summary.gpa,
+                    "passed": summary.passed,
+                    "status": summary.status,
+                    "failed_subjects": [s.name for s in summary.subjects if not s.passed],
+                }
+            )
+        else:
+            results.append(
+                {
+                    "student_id": str(sid),
+                    "student_name": str(rec.get("student_name", "Student")),
+                    "school_name": s_school,
+                    "grade_level": s_grade,
+                    "subject_marks": subject_marks,
+                    "overall_percentage": None,
+                    "letter_grade": "-",
+                    "gpa": None,
+                    "passed": None,
+                    "status": "UNGRADED",
+                    "failed_subjects": [],
+                }
+            )
+
+    results.sort(
+        key=lambda r: (
+            r["overall_percentage"] is not None,
+            float(r["overall_percentage"]) if r["overall_percentage"] is not None else -1.0,
+        ),
+        reverse=True,
+    )
+    return results
+
+
+def get_failed_students_in_class(
+    roster: dict[str, dict[str, object]],
+    grade_level: str,
+    *,
+    subject_name: str | None = None,
+    passing_percentage: float = 60.0,
+    scale: str = SCALE_PLUS_MINUS,
+    require_all_subjects_pass: bool = True,
+    school_name: str | None = None,
+) -> list[dict[str, object]]:
+    """4. Get all failed students in a class (grade level, optionally narrowed to one subject)."""
+    if subject_name and subject_name.strip().lower() not in ("all", "all subjects"):
+        all_in_subj = get_subject_marks_all_students(
+            roster,
+            subject_name,
+            passing_percentage=passing_percentage,
+            scale=scale,
+            school_name=school_name,
+            grade_level=grade_level,
+        )
+        failed = [r for r in all_in_subj if r["passed"] is False]
+        failed.sort(key=lambda r: float(r["percentage"]))  # type: ignore[arg-type]
+        return failed
+
+    grade_students = get_grade_level_all_students_marks(
+        roster,
+        grade_level,
+        passing_percentage=passing_percentage,
+        scale=scale,
+        require_all_subjects_pass=require_all_subjects_pass,
+        school_name=school_name,
+    )
+    failed_class = [r for r in grade_students if r["passed"] is False]
+    failed_class.sort(key=lambda r: float(r["overall_percentage"]))  # type: ignore[arg-type]
+    return failed_class
+
+
+def get_failed_students_in_subject_by_school(
+    roster: dict[str, dict[str, object]],
+    school_name: str,
+    subject_name: str,
+    *,
+    passing_percentage: float = 60.0,
+    scale: str = SCALE_PLUS_MINUS,
+) -> list[dict[str, object]]:
+    """5. Get all students failing a particular subject within a particular school."""
+    all_in_school_subj = get_subject_marks_all_students(
+        roster,
+        subject_name,
+        passing_percentage=passing_percentage,
+        scale=scale,
+        school_name=school_name,
+    )
+    failed = [r for r in all_in_school_subj if r["passed"] is False]
+    failed.sort(key=lambda r: float(r["percentage"]))  # type: ignore[arg-type]
+    return failed
+
+
+def export_query_rows_csv(headers: Sequence[str], rows: Sequence[Sequence[object]]) -> str:
+    """Serialize any query result table into CSV text."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(list(headers))
+    for row in rows:
+        writer.writerow(["" if val is None else str(val) for val in row])
+    return buf.getvalue()
+
+

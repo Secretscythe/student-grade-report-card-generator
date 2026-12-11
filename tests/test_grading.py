@@ -39,11 +39,17 @@ from grading import (
     SubjectInput,
     calculate_needed_next_score,
     calculate_report_card,
+    export_query_rows_csv,
     export_report_card_csv,
     export_report_card_html,
+    get_failed_students_in_class,
+    get_failed_students_in_subject_by_school,
+    get_grade_level_all_students_marks,
     get_grade_tier_colors,
     get_honor_standing,
     get_letter_grade_and_gpa,
+    get_student_all_marks,
+    get_subject_marks_all_students,
     validate_subjects,
 )
 
@@ -2164,6 +2170,173 @@ class TestGradingCalculations(unittest.TestCase):
             )
             self.assertEqual([r["name"] for r in rows_oob], ["History"])
             self.assertEqual(len(errs_oob), 2)
+        finally:
+            sys.modules.pop("app", None)
+            if had_st and orig_st is not None:
+                sys.modules["streamlit"] = orig_st
+            else:
+                sys.modules.pop("streamlit", None)
+
+    def test_admin_only_five_grade_queries_and_rbac(self) -> None:
+        """Verify all 5 roster query functions and strict Administrator-only access in app.py."""
+        import importlib
+        import sys
+        import types
+
+        roster: dict[str, dict[str, object]] = {
+            "1001": {
+                "student_name": "Alice",
+                "student_id": "1001",
+                "grade_level": "Grade 11",
+                "school_name": "Westview Academy",
+                "subjects": [
+                    {"id": 1, "name": "Math", "marks": 92.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                    {"id": 2, "name": "Science", "marks": 85.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                    {"id": 3, "name": "Art", "marks": 100.0, "max_marks": 100.0, "credits": 1.0, "graded": False, "assignments": []},
+                ],
+            },
+            "1002": {
+                "student_name": "Bob",
+                "student_id": "1002",
+                "grade_level": "Grade 11",
+                "school_name": "Westview Academy",
+                "subjects": [
+                    {"id": 1, "name": "Math", "marks": 48.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                    {"id": 2, "name": "Science", "marks": 78.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                ],
+            },
+            "1003": {
+                "student_name": "Cara",
+                "student_id": "1003",
+                "grade_level": "Grade 12",
+                "school_name": "Westview Academy",
+                "subjects": [
+                    {"id": 1, "name": "Math", "marks": 52.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                    {"id": 2, "name": "Science", "marks": 90.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                ],
+            },
+            "1004": {
+                "student_name": "Dan",
+                "student_id": "1004",
+                "grade_level": "Grade 11",
+                "school_name": "Oakridge High",
+                "subjects": [
+                    {"id": 1, "name": "Math", "marks": 41.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                    {"id": 2, "name": "Science", "marks": 55.0, "max_marks": 100.0, "credits": 1.0, "graded": True},
+                ],
+            },
+        }
+
+        # 1. Particular student all marks
+        alice_marks = get_student_all_marks(roster, "1001")
+        self.assertEqual([m["subject"] for m in alice_marks], ["Math", "Science", "Art"])
+        self.assertEqual(alice_marks[0]["status"], "PASS")
+        self.assertEqual(alice_marks[2]["status"], "UNGRADED")
+
+        # 2. Particular subject marks for all students (sorted descending)
+        math_all = get_subject_marks_all_students(roster, "Math")
+        self.assertEqual([r["student_name"] for r in math_all], ["Alice", "Cara", "Bob", "Dan"])
+
+        # 3. Marks for all students in a particular grade (Grade 11 -> Alice, Bob, Dan; not Grade 12 Cara)
+        g11_all = get_grade_level_all_students_marks(roster, "Grade 11")
+        self.assertEqual([r["student_name"] for r in g11_all], ["Alice", "Bob", "Dan"])
+        self.assertNotIn("Cara", [r["student_name"] for r in g11_all])
+
+        # 4. Failed students in a class (Grade 11 overall, and Grade 11 Science specifically)
+        g11_failed = get_failed_students_in_class(roster, "Grade 11")
+        self.assertEqual([r["student_name"] for r in g11_failed], ["Dan", "Bob"])
+        g11_sci_failed = get_failed_students_in_class(roster, "Grade 11", subject_name="Science")
+        self.assertEqual([r["student_name"] for r in g11_sci_failed], ["Dan"])
+
+        # 5. Failed students in a particular subject in a particular school
+        westview_math_failed = get_failed_students_in_subject_by_school(roster, "Westview Academy", "Math")
+        self.assertEqual([r["student_name"] for r in westview_math_failed], ["Bob", "Cara"])
+        oakridge_math_failed = get_failed_students_in_subject_by_school(roster, "Oakridge High", "Math")
+        self.assertEqual([r["student_name"] for r in oakridge_math_failed], ["Dan"])
+
+        # CSV export helper
+        csv_out = export_query_rows_csv(["Student", "Score"], [["Bob", "48%"]])
+        self.assertIn("Student,Score", csv_out)
+        self.assertIn("Bob,48%", csv_out)
+
+        # RBAC check in app.py: Admin can access all 5 query views; Student & Teacher CANNOT
+        class _Ctx:
+            def __enter__(self) -> "_Ctx":
+                return self
+
+            def __exit__(self, *a: object) -> None:
+                return None
+
+        class _SS(dict):
+            def __getattr__(self, k: str) -> object:
+                return self[k]
+
+            def __setattr__(self, k: str, v: object) -> None:
+                self[k] = v
+
+        md_out: list[str] = []
+        btn_labels: list[str] = []
+        forced_query_idx = 0
+
+        fake_st = types.ModuleType("streamlit")
+        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.secrets = {}  # type: ignore[attr-defined]
+        fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
+        fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
+        fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = fake_st.info = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.rerun = lambda: None  # type: ignore[attr-defined]
+        fake_st.sidebar = _Ctx()  # type: ignore[attr-defined]
+        fake_st.expander = lambda *a, **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.container = lambda **kw: _Ctx()  # type: ignore[attr-defined]
+        fake_st.columns = lambda s: [_Ctx() for _ in range(s if isinstance(s, int) else len(s))]  # type: ignore[attr-defined]
+        fake_st.slider = lambda l, value=60, **kw: value  # type: ignore[attr-defined]
+        fake_st.checkbox = lambda l, value=False, **kw: value  # type: ignore[attr-defined]
+        fake_st.text_input = lambda l, value="", **kw: value  # type: ignore[attr-defined]
+        fake_st.number_input = lambda l, value=0.0, **kw: value  # type: ignore[attr-defined]
+        fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
+        fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
+
+        def _btn(label: str, **kw: object) -> bool:
+            btn_labels.append(str(label))
+            return False
+
+        def _sb(label: str, options: list[str], index: int = 0, **kw: object) -> str:
+            if kw.get("key") == "admin_query_type_select":
+                return options[forced_query_idx]
+            return options[index]
+
+        fake_st.button = _btn  # type: ignore[attr-defined]
+        fake_st.selectbox = _sb  # type: ignore[attr-defined]
+
+        had_st = "streamlit" in sys.modules
+        orig_st = sys.modules.get("streamlit")
+        sys.modules["streamlit"] = fake_st
+        try:
+            app_mod = importlib.import_module("app")
+            app_mod._init_state()
+            users = fake_st.session_state["users"]
+
+            # Admin sees 📊 Reports tab and can render all 5 query views cleanly
+            app_mod._login_as(users["admin"])
+            fake_st.session_state["active_page"] = "queries"
+            for q_idx in range(5):
+                forced_query_idx = q_idx
+                md_out.clear(); btn_labels.clear()
+                app_mod.main()
+                self.assertIn("📊 Reports", btn_labels)
+                self.assertTrue(any("Administrator Reports & Grade Queries" in m for m in md_out))
+
+            # Student & Teacher do NOT see 📊 Reports button and cannot access active_page="queries"
+            for non_admin in ("alex", "teacher"):
+                app_mod._login_as(users[non_admin])
+                fake_st.session_state["active_page"] = "queries"
+                md_out.clear(); btn_labels.clear()
+                app_mod.main()
+                self.assertNotIn("📊 Reports", btn_labels)
+                self.assertFalse(
+                    any("Administrator Reports & Grade Queries" in m for m in md_out),
+                    f"{non_admin} must not see Admin Reports page",
+                )
         finally:
             sys.modules.pop("app", None)
             if had_st and orig_st is not None:
