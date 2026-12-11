@@ -451,10 +451,18 @@ def save_persistent_portal_data(
 def load_persistent_portal_data(
     *,
     store_path: str | None = None,
+    include_demo: bool = False,
 ) -> tuple[dict[str, UserAccount], dict[str, dict[str, object]]]:
-    """Load default accounts/roster merged with any accounts and records persisted on disk."""
-    users = get_default_users()
-    roster = get_default_student_roster()
+    """Load persisted accounts and student roster (starts clean with no demo students by default)."""
+    if include_demo:
+        users = get_default_users()
+        roster = get_default_student_roster()
+    else:
+        default_admin = get_default_users()["admin"]
+        users = {"admin": default_admin}
+        roster = {}
+
+    demo_usernames = set(DEMO_STUDENT_USERNAMES)
     path = _resolve_store_path(store_path)
     if not os.path.exists(path):
         return (users, roster)
@@ -479,6 +487,9 @@ def load_persistent_portal_data(
             for uname, udict in raw_users.items():
                 if not isinstance(udict, dict):
                     continue
+                clean_uname = str(udict.get("username", uname)).strip().lower()
+                if not include_demo and clean_uname in demo_usernames:
+                    continue
                 raw_elec = udict.get("electives", ["Computer Science", "Art & Design"])
                 e_tuple = (
                     (str(raw_elec[0]), str(raw_elec[1]))
@@ -486,7 +497,7 @@ def load_persistent_portal_data(
                     else ("Computer Science", "Art & Design")
                 )
                 acct = UserAccount(
-                    username=str(udict.get("username", uname)).strip().lower(),
+                    username=clean_uname,
                     full_name=str(udict.get("full_name", "")),
                     role=str(udict.get("role", ROLE_STUDENT)),
                     student_id=str(udict.get("student_id", "")),
@@ -507,6 +518,8 @@ def load_persistent_portal_data(
             for sid, srec in raw_roster.items():
                 if isinstance(srec, dict) and isinstance(srec.get("subjects"), list):
                     uname = str(srec.get("username", "")).strip().lower()
+                    if not include_demo and (srec.get("is_demo") or uname in demo_usernames):
+                        continue
                     if uname and uname in deleted_set and uname not in users:
                         continue
                     roster[str(sid)] = srec

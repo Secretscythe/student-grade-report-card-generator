@@ -94,31 +94,27 @@ CUSTOM_CSS = """
 
   html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #1c1917;
+    color: #111827;
   }
 
   .stApp {
-    background-color: #f6f5f1;
-    background-image:
-      radial-gradient(at 8% 5%, rgba(15, 118, 110, 0.12) 0px, transparent 48%),
-      radial-gradient(at 92% 8%, rgba(217, 119, 6, 0.11) 0px, transparent 46%),
-      radial-gradient(at 50% 100%, rgba(13, 148, 136, 0.08) 0px, transparent 54%);
-    background-attachment: fixed;
+    background-color: #f8f9fb;
+    background-image: none;
   }
 
   [data-testid="stHeader"] {
-    background: rgba(246, 245, 241, 0.78) !important;
-    backdrop-filter: blur(10px);
+    background: rgba(248, 249, 251, 0.9) !important;
+    backdrop-filter: blur(8px);
   }
 
   [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #ffffff 0%, #f5f5f4 100%) !important;
-    border-right: 1px solid #e7e5e4;
+    background: #ffffff !important;
+    border-right: 1px solid #e5e7eb;
   }
 
   .block-container {
-    max-width: 920px !important;
-    padding-top: 3.5rem !important;
+    max-width: 880px !important;
+    padding-top: 3.25rem !important;
     padding-bottom: 3.5rem !important;
   }
 
@@ -129,192 +125,178 @@ CUSTOM_CSS = """
     visibility: visible !important;
   }
 
-  /* Modern Hero / Top Header Card */
+  /* Clean Minimalist Top Header Card */
   .simple-header {
-    position: relative;
-    background: rgba(255, 255, 255, 0.97);
-    border: 1px solid #e7e5e4;
-    border-radius: 16px;
-    padding: 22px 24px 20px 24px;
-    margin-bottom: 18px;
-    box-shadow: 0 10px 30px -12px rgba(28, 25, 23, 0.09), 0 2px 6px rgba(28, 25, 23, 0.03);
-    overflow: hidden;
-  }
-  .simple-header::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 4px;
-    background: linear-gradient(90deg, #134e4a 0%, #0f766e 55%, #d97706 100%);
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
   .simple-title {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: 1.55rem;
-    font-weight: 800;
-    color: #1c1917;
-    letter-spacing: -0.025em;
+    font-size: 1.42rem;
+    font-weight: 700;
+    color: #111827;
+    letter-spacing: -0.02em;
     margin: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .simple-meta {
-    font-size: 0.88rem;
-    color: #57534e;
+    font-size: 0.85rem;
+    color: #6b7280;
     margin: 8px 0 0 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
   .meta-chip {
     display: inline-flex;
     align-items: center;
-    background: #f5f5f4;
-    color: #44403c;
-    border: 1px solid #e7e5e4;
-    border-radius: 999px;
-    padding: 3px 11px;
-    font-size: 0.78rem;
-    font-weight: 600;
+    background: #f3f4f6;
+    color: #374151;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 2px 9px;
+    font-size: 0.76rem;
+    font-weight: 500;
     max-width: 100%;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .meta-chip-role {
-    background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
-    color: #0f766e;
-    border-color: #99f6e4;
+    background: #111827;
+    color: #ffffff;
+    border-color: #111827;
+    font-weight: 600;
   }
 
-  /* Elevated Glass-White Card Containers */
+  /* Clean Flat Card Containers */
   [data-testid="stVerticalBlockBorderWrapper"] {
-    background: rgba(255, 255, 255, 0.97);
-    border-radius: 16px !important;
-    border: 1px solid #e7e5e4 !important;
-    box-shadow: 0 12px 32px -14px rgba(28, 25, 23, 0.08), 0 2px 6px rgba(28, 25, 23, 0.03) !important;
+    background: #ffffff;
+    border-radius: 12px !important;
+    border: 1px solid #e5e7eb !important;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
     padding: 18px !important;
   }
 
-  /* Polished Form Inputs & Selectboxes */
+  /* Crisp Minimalist Form Inputs & Selectboxes */
   [data-testid="stTextInput"] input,
   [data-testid="stNumberInput"] input {
-    border-radius: 10px !important;
-    border-color: #d6d3d1 !important;
+    border-radius: 8px !important;
+    border-color: #d1d5db !important;
     background: #ffffff !important;
     transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
   }
   [data-testid="stTextInput"] input:focus,
   [data-testid="stNumberInput"] input:focus {
-    border-color: #0f766e !important;
-    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16) !important;
+    border-color: #111827 !important;
+    box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.10) !important;
   }
   [data-testid="stSelectbox"] > div > div {
-    border-radius: 10px !important;
-    border-color: #d6d3d1 !important;
+    border-radius: 8px !important;
+    border-color: #d1d5db !important;
     background: #ffffff !important;
   }
 
-  /* Styled Expanders */
+  /* Minimalist Expanders */
   [data-testid="stExpander"] {
-    background: #fafaf9;
-    border: 1px solid #e7e5e4 !important;
-    border-radius: 12px !important;
-    margin-top: 10px;
-    margin-bottom: 10px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb !important;
+    border-radius: 10px !important;
+    margin-top: 8px;
+    margin-bottom: 8px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.03);
   }
   [data-testid="stExpander"] summary {
     font-weight: 600 !important;
-    color: #292524 !important;
-    padding-top: 4px !important;
-    padding-bottom: 4px !important;
+    color: #1f2937 !important;
+    padding-top: 2px !important;
+    padding-bottom: 2px !important;
   }
 
-  /* Polished Buttons */
+  /* Professional Simplistic Buttons */
   .stButton > button {
-    border-radius: 11px !important;
-    font-weight: 600 !important;
-    border: 1px solid #d6d3d1 !important;
+    border-radius: 8px !important;
+    font-weight: 500 !important;
+    border: 1px solid #d1d5db !important;
     background: #ffffff !important;
-    color: #292524 !important;
-    transition: all 0.16s ease !important;
-    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04) !important;
+    color: #1f2937 !important;
+    transition: background 0.14s ease, border-color 0.14s ease !important;
+    box-shadow: none !important;
   }
   .stButton > button:hover {
-    border-color: #5eead4 !important;
-    background: #f0fdfa !important;
-    color: #134e4a !important;
-    transform: translateY(-1px);
+    border-color: #9ca3af !important;
+    background: #f9fafb !important;
+    color: #111827 !important;
   }
   .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #115e59 0%, #0f766e 60%, #0d9488 100%) !important;
+    background: #111827 !important;
     color: #ffffff !important;
-    border: none !important;
-    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28) !important;
+    border: 1px solid #111827 !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
   }
   .stButton > button[kind="primary"]:hover {
-    background: linear-gradient(135deg, #134e4a 0%, #115e59 100%) !important;
-    box-shadow: 0 6px 16px rgba(15, 118, 110, 0.36) !important;
-    transform: translateY(-1px);
+    background: #1f2937 !important;
+    border-color: #1f2937 !important;
   }
   .stDownloadButton > button {
-    border-radius: 11px !important;
-    font-weight: 600 !important;
-    border: 1px solid #d6d3d1 !important;
+    border-radius: 8px !important;
+    font-weight: 500 !important;
+    border: 1px solid #d1d5db !important;
     background: #ffffff !important;
-    color: #292524 !important;
-    transition: all 0.16s ease !important;
+    color: #1f2937 !important;
+    transition: background 0.14s ease, border-color 0.14s ease !important;
   }
   .stDownloadButton > button:hover {
-    border-color: #0f766e !important;
-    background: #f0fdfa !important;
-    color: #134e4a !important;
+    border-color: #111827 !important;
+    background: #f9fafb !important;
+    color: #111827 !important;
   }
 
   .info-strip {
-    background: linear-gradient(135deg, #f0fdfa 0%, #f5f5f4 100%);
-    border: 1px solid #99f6e4;
-    border-left: 4px solid #0f766e;
-    border-radius: 11px;
-    padding: 12px 16px;
-    font-size: 0.9rem;
-    color: #134e4a;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #334155;
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-size: 0.88rem;
+    color: #334155;
     margin-bottom: 12px;
   }
   .warn-strip {
-    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-    border: 1px solid #fcd34d;
-    border-left: 4px solid #d97706;
-    border-radius: 11px;
-    padding: 12px 16px;
-    font-size: 0.9rem;
-    color: #78350f;
+    background: #fffbeb;
+    border: 1px solid #fde68a;
+    border-left: 3px solid #d97706;
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-size: 0.88rem;
+    color: #92400e;
     margin-bottom: 12px;
   }
   .alert-strip {
-    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
-    border: 1px solid #fda4af;
-    border-left: 4px solid #e11d48;
-    border-radius: 11px;
-    padding: 12px 16px;
-    font-size: 0.9rem;
-    color: #881337;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-left: 3px solid #dc2626;
+    border-radius: 8px;
+    padding: 11px 14px;
+    font-size: 0.88rem;
+    color: #991b1b;
     margin-bottom: 12px;
   }
 
   /* Sidebar Profile Card */
   .user-profile-box {
-    background: #ffffff;
-    border: 1px solid #e7e5e4;
-    border-top: 3px solid #0f766e;
-    border-radius: 12px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
     padding: 14px;
     margin-bottom: 10px;
-    color: #1c1917;
-    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
+    color: #111827;
   }
   .user-profile-top {
     display: flex;
@@ -324,65 +306,63 @@ CUSTOM_CSS = """
     margin-bottom: 6px;
   }
   .user-profile-name {
-    font-weight: 800;
-    font-size: 0.95rem;
-    color: #1c1917;
+    font-weight: 700;
+    font-size: 0.94rem;
+    color: #111827;
   }
   .role-badge-student, .role-badge-instructor, .role-badge-admin {
-    background: #ccfbf1;
-    color: #115e59;
-    font-size: 0.7rem;
-    font-weight: 800;
+    background: #111827;
+    color: #ffffff;
+    font-size: 0.68rem;
+    font-weight: 600;
     text-transform: uppercase;
-    padding: 2px 9px;
-    border-radius: 999px;
+    letter-spacing: 0.04em;
+    padding: 2px 8px;
+    border-radius: 5px;
   }
   .user-profile-meta {
-    font-size: 0.82rem;
-    color: #57534e;
+    font-size: 0.8rem;
+    color: #6b7280;
     line-height: 1.5;
   }
 
-  /* Modern High-Contrast Table */
+  /* Minimalist Professional Table */
   .rc-table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
     margin: 10px 0 16px 0;
-    font-size: 0.93rem;
-    border: 1px solid #e7e5e4;
-    border-radius: 12px;
+    font-size: 0.91rem;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
     overflow: hidden;
     background: #ffffff;
   }
   .rc-table th {
-    background: linear-gradient(90deg, #134e4a 0%, #0f766e 100%);
-    color: #fafaf9;
-    padding: 13px 14px;
+    background: #f9fafb;
+    color: #4b5563;
+    padding: 11px 14px;
     text-align: left;
-    font-weight: 700;
-    font-size: 0.75rem;
+    font-weight: 600;
+    font-size: 0.74rem;
     text-transform: uppercase;
-    letter-spacing: 0.055em;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #e5e7eb;
   }
   .rc-table td {
-    padding: 12px 14px;
-    border-bottom: 1px solid #f5f5f4;
-    color: #1c1917;
+    padding: 11px 14px;
+    border-bottom: 1px solid #f3f4f6;
+    color: #111827;
     vertical-align: middle;
   }
-  .rc-table tbody tr:nth-child(even) {
-    background: #fafaf9;
-  }
   .rc-table tbody tr:hover {
-    background: #f0fdfa;
-    transition: background 0.12s ease;
+    background: #f9fafb;
   }
   .rc-table tfoot td {
-    background: #f5f5f4;
-    font-weight: 800;
-    color: #1c1917;
-    border-top: 2px solid #d6d3d1;
+    background: #f9fafb;
+    font-weight: 700;
+    color: #111827;
+    border-top: 1px solid #d1d5db;
     border-bottom: none;
   }
   .rc-num { text-align: right !important; }
@@ -498,51 +478,45 @@ CUSTOM_CSS = """
     }
   }
   .kpi-card {
-    background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
-    border: 1px solid #e7e5e4;
-    border-top: 3px solid #0f766e;
-    border-radius: 13px;
-    padding: 16px 12px;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 15px 12px;
     text-align: center;
-    box-shadow: 0 4px 12px -4px rgba(28, 25, 23, 0.06);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
     min-width: 0;
     overflow-wrap: anywhere;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-  }
-  .kpi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 18px -6px rgba(15, 118, 110, 0.16);
   }
   .kpi-label {
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #57534e;
-    font-weight: 700;
+    color: #6b7280;
+    font-weight: 600;
     margin-bottom: 5px;
   }
   .kpi-value {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: 1.5rem;
-    font-weight: 800;
-    color: #1c1917;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #111827;
   }
   .rc-remarks {
-    border: 1px solid #99f6e4;
-    border-left: 4px solid #0f766e;
-    background: #f0fdfa;
-    padding: 14px 18px;
-    border-radius: 10px;
-    font-size: 0.9rem;
+    border: 1px solid #e5e7eb;
+    border-left: 3px solid #111827;
+    background: #f9fafb;
+    padding: 13px 16px;
+    border-radius: 8px;
+    font-size: 0.88rem;
     line-height: 1.55;
-    color: #134e4a;
+    color: #374151;
   }
 
   /* Teacher-Student Chat Bubbles */
   .chat-box {
-    background: #fafaf9;
-    border: 1px solid #e7e5e4;
-    border-radius: 12px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
     padding: 14px;
     margin: 10px 0 14px 0;
     max-height: 360px;
@@ -559,39 +533,39 @@ CUSTOM_CSS = """
     margin-bottom: 10px;
   }
   .chat-bubble-mine {
-    background: linear-gradient(135deg, #115e59 0%, #0f766e 100%);
+    background: #111827;
     color: #ffffff;
-    border-radius: 14px 14px 4px 14px;
+    border-radius: 12px 12px 3px 12px;
     padding: 10px 14px;
     max-width: 78%;
-    font-size: 0.9rem;
+    font-size: 0.89rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .chat-bubble-other {
     background: #ffffff;
-    color: #1c1917;
-    border: 1px solid #d6d3d1;
-    border-radius: 14px 14px 14px 4px;
+    color: #111827;
+    border: 1px solid #e5e7eb;
+    border-radius: 12px 12px 12px 3px;
     padding: 10px 14px;
     max-width: 78%;
-    font-size: 0.9rem;
+    font-size: 0.89rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .chat-meta-mine {
     font-size: 0.72rem;
-    color: #ccfbf1;
+    color: #d1d5db;
     margin-bottom: 4px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .chat-meta-other {
     font-size: 0.72rem;
-    color: #78716c;
+    color: #6b7280;
     margin-bottom: 4px;
-    font-weight: 600;
+    font-weight: 500;
   }
 </style>
 """
@@ -619,7 +593,8 @@ def _card_container() -> Any:
 
 def _init_state() -> None:
     """Initialize Streamlit session state variables and sync persisted accounts."""
-    persisted_users, persisted_roster = load_persistent_portal_data()
+    include_demo = bool(st.session_state.get("_include_demo", False))
+    persisted_users, persisted_roster = load_persistent_portal_data(include_demo=include_demo)
     if "users" not in st.session_state:
         st.session_state.users = persisted_users
     else:
@@ -629,6 +604,9 @@ def _init_state() -> None:
     if "roster" not in st.session_state:
         st.session_state.roster = persisted_roster
     else:
+        if not include_demo:
+            for sid in [k for k, v in st.session_state.roster.items() if v.get("is_demo")]:
+                st.session_state.roster.pop(sid, None)
         for sid, srec in persisted_roster.items():
             if sid not in st.session_state.roster:
                 st.session_state.roster[sid] = srec
@@ -638,7 +616,7 @@ def _init_state() -> None:
                 if "graded" not in subj_row and not subj_row.get("assignments"):
                     subj_row["graded"] = False
     if "active_student_id" not in st.session_state:
-        st.session_state.active_student_id = "20260104"
+        st.session_state.active_student_id = next(iter(st.session_state.roster), "")
     if "school_policy" not in st.session_state:
         st.session_state.school_policy = {
             "school_name": DEFAULT_SCHOOL,
@@ -1413,8 +1391,8 @@ def _render_login_portal() -> None:
     if st.session_state.auth_tab == "login":
         with _card_container():
             login_username = st.text_input(
-                "Username, Email, or Full Name",
-                placeholder="e.g., your username, email, or alex / teacher / admin",
+                "Username or Email",
+                placeholder="Enter your username or email",
                 key="login_username_input",
             )
             login_password = st.text_input(
@@ -1700,17 +1678,17 @@ def main() -> None:
     student_name = (
         current_user.full_name
         if current_user.role == ROLE_STUDENT
-        else str(active_rec.get("student_name", "Alex Johnson"))
+        else str(active_rec.get("student_name", current_user.full_name))
     )
     student_id = (
         current_user.student_id
         if current_user.role == ROLE_STUDENT
-        else str(active_rec.get("student_id", "20260104"))
+        else str(active_rec.get("student_id", current_user.student_id))
     )
     grade_level = (
         current_user.grade_level
         if current_user.role == ROLE_STUDENT
-        else str(active_rec.get("grade_level", "Grade 11"))
+        else str(active_rec.get("grade_level", current_user.grade_level))
     )
     term = str(policy["term"])
     school_name = (

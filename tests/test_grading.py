@@ -291,7 +291,7 @@ class TestGradingCalculations(unittest.TestCase):
                 self[key] = value
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SessionState()  # type: ignore[attr-defined]
+        fake_st.session_state = _SessionState({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kwargs: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda *a, **kw: None  # type: ignore[attr-defined]
         fake_st.header = lambda *a, **kw: None  # type: ignore[attr-defined]
@@ -501,13 +501,21 @@ class TestGradingCalculations(unittest.TestCase):
         roster["20260104"]["attendance"] = {"present": 40, "absent": 5, "tardy": 1}
         save_persistent_portal_data(users, roster)
 
-        reloaded_users, reloaded_roster = load_persistent_portal_data()
+        reloaded_users, reloaded_roster = load_persistent_portal_data(include_demo=True)
         self.assertNotIn("sam", reloaded_users)
         self.assertNotIn("20260209", reloaded_roster)
         self.assertEqual(
             reloaded_roster["20260104"]["attendance"],
             {"present": 40, "absent": 5, "tardy": 1},
         )
+
+        # Default startup (include_demo=False) must have ZERO demo students enrolled
+        clean_users, clean_roster = load_persistent_portal_data()
+        self.assertEqual(clean_roster, {})
+        self.assertNotIn("alex", clean_users)
+        self.assertNotIn("sam", clean_users)
+        self.assertNotIn("priya", clean_users)
+        self.assertIn("admin", clean_users)
 
     def test_no_hardcoded_resend_key_and_needed_score_calc(self) -> None:
         """Verify no hardcoded Resend API key is returned when unconfigured."""
@@ -637,7 +645,7 @@ class TestGradingCalculations(unittest.TestCase):
                 return _FakeResponse()
 
             fake_st = types.ModuleType("streamlit")
-            fake_st.session_state = _SS()  # type: ignore[attr-defined]
+            fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
             fake_st.secrets = secrets_dict  # type: ignore[attr-defined]
             fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
             fake_st.markdown = lambda b, **kw: info_md.append(str(b))  # type: ignore[attr-defined]
@@ -736,7 +744,7 @@ class TestGradingCalculations(unittest.TestCase):
         err_out: list[str] = []
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {"RESEND_API_KEY": "re_test_key"}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -844,7 +852,7 @@ class TestGradingCalculations(unittest.TestCase):
         widget_state: dict[str, object] = {}
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = fake_st.header = fake_st.subheader = fake_st.caption = fake_st.divider = fake_st.write = fake_st.progress = fake_st.error = fake_st.warning = lambda *a, **kw: None  # type: ignore[attr-defined]
@@ -921,7 +929,7 @@ class TestGradingCalculations(unittest.TestCase):
             app_mod.main()
             self.assertEqual(fake_st.session_state["roster"]["20260315"]["attendance"], priya_before)
             # Reload from disk and confirm Alex's attendance survived
-            _, reloaded_roster = load_persistent_portal_data()
+            _, reloaded_roster = load_persistent_portal_data(include_demo=True)
             self.assertEqual(
                 reloaded_roster["20260104"]["attendance"],
                 {"present": 39, "absent": 6, "tardy": 2},
@@ -1138,7 +1146,7 @@ class TestGradingCalculations(unittest.TestCase):
         md_out: list[str] = []
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -1224,7 +1232,7 @@ class TestGradingCalculations(unittest.TestCase):
             self.assertTrue(any("Dropped lowest subject" in m for m in md_out))
             self.assertEqual(fake_st.session_state["roster"]["20260104"], alex_roster_before)
             # Reload from disk while drop is active -> saved grades untouched
-            _, disk_roster = load_persistent_portal_data()
+            _, disk_roster = load_persistent_portal_data(include_demo=True)
             self.assertEqual(len(disk_roster["20260104"]["subjects"]), 6)
             # 7. Restore turns off drop mode
             fake_st.session_state["drop_lowest_grade"] = False
@@ -1316,7 +1324,7 @@ class TestGradingCalculations(unittest.TestCase):
         override_email_val: str | None = None
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {"RESEND_API_KEY": "re_live_mock"}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -1480,7 +1488,7 @@ class TestGradingCalculations(unittest.TestCase):
         selectbox_options: dict[str, list[str]] = {}
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -1635,7 +1643,7 @@ class TestGradingCalculations(unittest.TestCase):
         forced_subject: str | None = None
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -1797,7 +1805,7 @@ class TestGradingCalculations(unittest.TestCase):
         click_matching_btn: str | None = None
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
@@ -1914,7 +1922,7 @@ class TestGradingCalculations(unittest.TestCase):
         chosen_dropdown_val: str | None = None
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.caption = lambda m, **kw: captions.append(str(m))  # type: ignore[attr-defined]
@@ -2017,7 +2025,7 @@ class TestGradingCalculations(unittest.TestCase):
         click_load_btn = False
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.warning = lambda m, **kw: warnings.append(str(m))  # type: ignore[attr-defined]
@@ -2286,7 +2294,7 @@ class TestGradingCalculations(unittest.TestCase):
         forced_query_idx = 0
 
         fake_st = types.ModuleType("streamlit")
-        fake_st.session_state = _SS()  # type: ignore[attr-defined]
+        fake_st.session_state = _SS({"_include_demo": True})  # type: ignore[attr-defined]
         fake_st.secrets = {}  # type: ignore[attr-defined]
         fake_st.set_page_config = lambda **kw: None  # type: ignore[attr-defined]
         fake_st.markdown = lambda b, **kw: md_out.append(str(b))  # type: ignore[attr-defined]
