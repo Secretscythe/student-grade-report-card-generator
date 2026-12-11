@@ -2331,23 +2331,23 @@ class TestGradingCalculations(unittest.TestCase):
             app_mod._init_state()
             users = fake_st.session_state["users"]
 
-            # Admin sees 📊 Reports tab and can render all 5 query views cleanly
+            # Admin sees Reports tab and can render all 5 query views cleanly
             app_mod._login_as(users["admin"])
             fake_st.session_state["active_page"] = "queries"
             for q_idx in range(5):
                 forced_query_idx = q_idx
                 md_out.clear(); btn_labels.clear()
                 app_mod.main()
-                self.assertIn("📊 Reports", btn_labels)
+                self.assertIn("Reports", btn_labels)
                 self.assertTrue(any("Administrator Reports & Grade Queries" in m for m in md_out))
 
-            # Student & Teacher do NOT see 📊 Reports button and cannot access active_page="queries"
+            # Student & Teacher do NOT see Reports button and cannot access active_page="queries"
             for non_admin in ("alex", "teacher"):
                 app_mod._login_as(users[non_admin])
                 fake_st.session_state["active_page"] = "queries"
                 md_out.clear(); btn_labels.clear()
                 app_mod.main()
-                self.assertNotIn("📊 Reports", btn_labels)
+                self.assertNotIn("Reports", btn_labels)
                 self.assertFalse(
                     any("Administrator Reports & Grade Queries" in m for m in md_out),
                     f"{non_admin} must not see Admin Reports page",

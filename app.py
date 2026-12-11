@@ -93,29 +93,136 @@ CUSTOM_CSS = """
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap');
 
   html, body, [class*="css"] {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #111827;
+    font-family: -apple-system, BlinkMacSystemFont, 'Inter', "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #050505;
   }
 
   .stApp {
-    background-color: #f8f9fb;
+    background-color: #f0f2f5;
     background-image: none;
   }
 
   [data-testid="stHeader"] {
-    background: rgba(248, 249, 251, 0.9) !important;
-    backdrop-filter: blur(8px);
+    background: rgba(255, 255, 255, 0.94) !important;
+    border-bottom: 1px solid #e4e6eb;
+    backdrop-filter: blur(10px);
   }
 
   [data-testid="stSidebar"] {
     background: #ffffff !important;
-    border-right: 1px solid #e5e7eb;
+    border-right: 1px solid #e4e6eb;
   }
 
   .block-container {
-    max-width: 880px !important;
-    padding-top: 3.25rem !important;
-    padding-bottom: 3.5rem !important;
+    max-width: 960px !important;
+    padding-top: 2.5rem !important;
+    padding-bottom: 3rem !important;
+  }
+
+  /* Instagram-style Split-Screen Login Hero */
+  .ig-brand-mark {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f9ce34 0%, #ee2a7b 52%, #6228d7 100%);
+    color: #ffffff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.35rem;
+    font-weight: 800;
+    margin-bottom: 22px;
+    box-shadow: 0 4px 12px rgba(238, 42, 123, 0.22);
+  }
+  .ig-hero-headline {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 2.05rem;
+    font-weight: 700;
+    line-height: 1.22;
+    color: #050505;
+    letter-spacing: -0.025em;
+    margin: 0 0 28px 0;
+  }
+  .ig-hero-gradient {
+    background: linear-gradient(90deg, #ff5e3a 0%, #ee2a7b 55%, #a81ee6 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .ig-fan-wrap {
+    position: relative;
+    height: 215px;
+    max-width: 340px;
+    margin: 12px auto 12px 10px;
+  }
+  .ig-fan-card {
+    position: absolute;
+    width: 148px;
+    height: 185px;
+    border-radius: 18px;
+    padding: 16px 14px;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 12px 26px rgba(15, 23, 42, 0.16);
+  }
+  .ig-fan-left {
+    left: 0;
+    top: 18px;
+    transform: rotate(-8deg);
+    background: linear-gradient(155deg, #1e293b 0%, #334155 100%);
+    z-index: 1;
+  }
+  .ig-fan-center {
+    left: 84px;
+    top: 0;
+    transform: rotate(0deg);
+    background: linear-gradient(155deg, #1877f2 0%, #6366f1 55%, #a855f7 100%);
+    z-index: 3;
+  }
+  .ig-fan-right {
+    left: 172px;
+    top: 20px;
+    transform: rotate(8deg);
+    background: linear-gradient(155deg, #0f766e 0%, #10b981 100%);
+    z-index: 2;
+  }
+  .ig-fan-tag {
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.85;
+  }
+  .ig-fan-big {
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .ig-fan-sub {
+    font-size: 0.74rem;
+    opacity: 0.9;
+  }
+  .ig-login-heading {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #050505;
+    margin: 6px 0 12px 0;
+  }
+  .ig-footer-brand {
+    text-align: center;
+    color: #65676b;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 16px;
+  }
+  .stButton > button[kind="primary"] {
+    border-radius: 999px !important;
+  }
+  .stButton > button[kind="secondary"] {
+    border-radius: 999px !important;
   }
 
   /* Keep the sidebar slide/collapse arrow always visible */
@@ -125,29 +232,59 @@ CUSTOM_CSS = """
     visibility: visible !important;
   }
 
-  /* Clean Minimalist Top Header Card */
+  /* Instagram / Facebook Profile Header Card */
   .simple-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
     background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px;
-    padding: 20px 24px;
-    margin-bottom: 16px;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    border: 1px solid #e4e6eb;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .avatar-ring {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    padding: 2.5px;
+    background: linear-gradient(135deg, #1877f2 0%, #833ab4 50%, #fd1d1d 82%, #fcb045 100%);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .avatar-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 1rem;
+    color: #1877f2;
+    letter-spacing: -0.02em;
+  }
+  .header-text-col {
+    min-width: 0;
+    flex: 1;
   }
   .simple-title {
-    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: 1.42rem;
+    font-size: 1.25rem;
     font-weight: 700;
-    color: #111827;
-    letter-spacing: -0.02em;
+    color: #050505;
+    letter-spacing: -0.015em;
     margin: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .simple-meta {
-    font-size: 0.85rem;
-    color: #6b7280;
-    margin: 8px 0 0 0;
+    font-size: 0.84rem;
+    color: #65676b;
+    margin: 4px 0 0 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -156,147 +293,149 @@ CUSTOM_CSS = """
   .meta-chip {
     display: inline-flex;
     align-items: center;
-    background: #f3f4f6;
-    color: #374151;
-    border: 1px solid #e5e7eb;
-    border-radius: 6px;
-    padding: 2px 9px;
-    font-size: 0.76rem;
+    background: transparent;
+    color: #65676b;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    font-size: 0.82rem;
     font-weight: 500;
     max-width: 100%;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .meta-chip-role {
-    background: #111827;
-    color: #ffffff;
-    border-color: #111827;
-    font-weight: 600;
+    background: #e7f3ff;
+    color: #1877f2;
+    border: none;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: 0.75rem;
+    font-weight: 700;
   }
 
-  /* Clean Flat Card Containers */
+  /* Facebook / Instagram Feed Post Card */
   [data-testid="stVerticalBlockBorderWrapper"] {
     background: #ffffff;
-    border-radius: 12px !important;
-    border: 1px solid #e5e7eb !important;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
-    padding: 18px !important;
+    border-radius: 14px !important;
+    border: 1px solid #e4e6eb !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
+    padding: 16px 18px !important;
   }
 
-  /* Crisp Minimalist Form Inputs & Selectboxes */
+  /* Facebook / Instagram Rounded Inputs */
   [data-testid="stTextInput"] input,
   [data-testid="stNumberInput"] input {
-    border-radius: 8px !important;
-    border-color: #d1d5db !important;
-    background: #ffffff !important;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+    border-radius: 10px !important;
+    border: 1px solid #dddfe2 !important;
+    background: #f0f2f5 !important;
+    color: #050505 !important;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease !important;
   }
   [data-testid="stTextInput"] input:focus,
   [data-testid="stNumberInput"] input:focus {
-    border-color: #111827 !important;
-    box-shadow: 0 0 0 2px rgba(17, 24, 39, 0.10) !important;
+    background: #ffffff !important;
+    border-color: #1877f2 !important;
+    box-shadow: 0 0 0 2px rgba(24, 119, 242, 0.20) !important;
   }
   [data-testid="stSelectbox"] > div > div {
-    border-radius: 8px !important;
-    border-color: #d1d5db !important;
-    background: #ffffff !important;
+    border-radius: 10px !important;
+    border: 1px solid #dddfe2 !important;
+    background: #f0f2f5 !important;
   }
 
-  /* Minimalist Expanders */
+  /* Clean Feed Expanders */
   [data-testid="stExpander"] {
-    background: #ffffff;
-    border: 1px solid #e5e7eb !important;
-    border-radius: 10px !important;
+    background: #f7f8fa;
+    border: 1px solid #e4e6eb !important;
+    border-radius: 12px !important;
     margin-top: 8px;
     margin-bottom: 8px;
     overflow: hidden;
   }
   [data-testid="stExpander"] summary {
     font-weight: 600 !important;
-    color: #1f2937 !important;
+    color: #050505 !important;
     padding-top: 2px !important;
     padding-bottom: 2px !important;
   }
 
-  /* Professional Simplistic Buttons */
+  /* Facebook / Instagram Pill Action Buttons */
   .stButton > button {
-    border-radius: 8px !important;
-    font-weight: 500 !important;
-    border: 1px solid #d1d5db !important;
-    background: #ffffff !important;
-    color: #1f2937 !important;
-    transition: background 0.14s ease, border-color 0.14s ease !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    border: none !important;
+    background: #e4e6eb !important;
+    color: #050505 !important;
+    transition: background 0.14s ease !important;
     box-shadow: none !important;
   }
   .stButton > button:hover {
-    border-color: #9ca3af !important;
-    background: #f9fafb !important;
-    color: #111827 !important;
+    background: #d8dadf !important;
+    color: #050505 !important;
   }
   .stButton > button[kind="primary"] {
-    background: #111827 !important;
+    background: #1877f2 !important;
     color: #ffffff !important;
-    border: 1px solid #111827 !important;
+    border: none !important;
     font-weight: 600 !important;
-    box-shadow: none !important;
   }
   .stButton > button[kind="primary"]:hover {
-    background: #1f2937 !important;
-    border-color: #1f2937 !important;
+    background: #166fe5 !important;
+    color: #ffffff !important;
   }
   .stDownloadButton > button {
-    border-radius: 8px !important;
-    font-weight: 500 !important;
-    border: 1px solid #d1d5db !important;
-    background: #ffffff !important;
-    color: #1f2937 !important;
-    transition: background 0.14s ease, border-color 0.14s ease !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    border: none !important;
+    background: #e7f3ff !important;
+    color: #1877f2 !important;
+    transition: background 0.14s ease !important;
   }
   .stDownloadButton > button:hover {
-    border-color: #111827 !important;
-    background: #f9fafb !important;
-    color: #111827 !important;
+    background: #dbeafe !important;
+    color: #166fe5 !important;
   }
 
   .info-strip {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-left: 3px solid #334155;
-    border-radius: 8px;
+    background: #e7f3ff;
+    border: none;
+    border-left: 3px solid #1877f2;
+    border-radius: 10px;
     padding: 11px 14px;
     font-size: 0.88rem;
-    color: #334155;
+    color: #050505;
     margin-bottom: 12px;
   }
   .warn-strip {
-    background: #fffbeb;
-    border: 1px solid #fde68a;
-    border-left: 3px solid #d97706;
-    border-radius: 8px;
+    background: #fff8e6;
+    border: none;
+    border-left: 3px solid #f59e0b;
+    border-radius: 10px;
     padding: 11px 14px;
     font-size: 0.88rem;
-    color: #92400e;
+    color: #78350f;
     margin-bottom: 12px;
   }
   .alert-strip {
-    background: #fef2f2;
-    border: 1px solid #fecaca;
-    border-left: 3px solid #dc2626;
-    border-radius: 8px;
+    background: #ffebe9;
+    border: none;
+    border-left: 3px solid #e41e3f;
+    border-radius: 10px;
     padding: 11px 14px;
     font-size: 0.88rem;
-    color: #991b1b;
+    color: #881337;
     margin-bottom: 12px;
   }
 
   /* Sidebar Profile Card */
   .user-profile-box {
-    background: #f9fafb;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
+    background: #f0f2f5;
+    border: none;
+    border-radius: 12px;
     padding: 14px;
     margin-bottom: 10px;
-    color: #111827;
+    color: #050505;
   }
   .user-profile-top {
     display: flex;
@@ -308,61 +447,61 @@ CUSTOM_CSS = """
   .user-profile-name {
     font-weight: 700;
     font-size: 0.94rem;
-    color: #111827;
+    color: #050505;
   }
   .role-badge-student, .role-badge-instructor, .role-badge-admin {
-    background: #111827;
-    color: #ffffff;
+    background: #e7f3ff;
+    color: #1877f2;
     font-size: 0.68rem;
-    font-weight: 600;
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    padding: 2px 8px;
-    border-radius: 5px;
+    letter-spacing: 0.03em;
+    padding: 2px 9px;
+    border-radius: 999px;
   }
   .user-profile-meta {
     font-size: 0.8rem;
-    color: #6b7280;
+    color: #65676b;
     line-height: 1.5;
   }
 
-  /* Minimalist Professional Table */
+  /* Clean Feed Table */
   .rc-table {
     width: 100%;
     border-collapse: separate;
     border-spacing: 0;
-    margin: 10px 0 16px 0;
+    margin: 10px 0 14px 0;
     font-size: 0.91rem;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
+    border: 1px solid #e4e6eb;
+    border-radius: 12px;
     overflow: hidden;
     background: #ffffff;
   }
   .rc-table th {
-    background: #f9fafb;
-    color: #4b5563;
+    background: #f0f2f5;
+    color: #65676b;
     padding: 11px 14px;
     text-align: left;
     font-weight: 600;
     font-size: 0.74rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    border-bottom: 1px solid #e5e7eb;
+    letter-spacing: 0.04em;
+    border-bottom: 1px solid #e4e6eb;
   }
   .rc-table td {
     padding: 11px 14px;
-    border-bottom: 1px solid #f3f4f6;
-    color: #111827;
+    border-bottom: 1px solid #f0f2f5;
+    color: #050505;
     vertical-align: middle;
   }
   .rc-table tbody tr:hover {
-    background: #f9fafb;
+    background: #f7f8fa;
   }
   .rc-table tfoot td {
-    background: #f9fafb;
+    background: #f7f8fa;
     font-weight: 700;
-    color: #111827;
-    border-top: 1px solid #d1d5db;
+    color: #050505;
+    border-top: 1px solid #dddfe2;
     border-bottom: none;
   }
   .rc-num { text-align: right !important; }
@@ -478,45 +617,44 @@ CUSTOM_CSS = """
     }
   }
   .kpi-card {
-    background: #ffffff;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    padding: 15px 12px;
+    background: #f7f8fa;
+    border: 1px solid #e4e6eb;
+    border-radius: 12px;
+    padding: 14px 12px;
     text-align: center;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    box-shadow: none;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   .kpi-label {
     font-size: 0.72rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: #6b7280;
+    letter-spacing: 0.04em;
+    color: #65676b;
     font-weight: 600;
-    margin-bottom: 5px;
+    margin-bottom: 4px;
   }
   .kpi-value {
-    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-size: 1.45rem;
     font-weight: 700;
-    color: #111827;
+    color: #050505;
   }
   .rc-remarks {
-    border: 1px solid #e5e7eb;
-    border-left: 3px solid #111827;
-    background: #f9fafb;
-    padding: 13px 16px;
-    border-radius: 8px;
+    border: none;
+    border-left: 3px solid #1877f2;
+    background: #f0f2f5;
+    padding: 12px 15px;
+    border-radius: 10px;
     font-size: 0.88rem;
-    line-height: 1.55;
-    color: #374151;
+    line-height: 1.5;
+    color: #050505;
   }
 
-  /* Teacher-Student Chat Bubbles */
+  /* Messenger / Instagram DM Style Chat Bubbles */
   .chat-box {
-    background: #f9fafb;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid #e4e6eb;
+    border-radius: 14px;
     padding: 14px;
     margin: 10px 0 14px 0;
     max-height: 360px;
@@ -525,46 +663,46 @@ CUSTOM_CSS = """
   .chat-row-mine {
     display: flex;
     justify-content: flex-end;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .chat-row-other {
     display: flex;
     justify-content: flex-start;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
   .chat-bubble-mine {
-    background: #111827;
+    background: linear-gradient(135deg, #0084ff 0%, #6366f1 100%);
     color: #ffffff;
-    border-radius: 12px 12px 3px 12px;
+    border-radius: 18px 18px 4px 18px;
     padding: 10px 14px;
     max-width: 78%;
-    font-size: 0.89rem;
+    font-size: 0.9rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .chat-bubble-other {
-    background: #ffffff;
-    color: #111827;
-    border: 1px solid #e5e7eb;
-    border-radius: 12px 12px 12px 3px;
+    background: #e4e6eb;
+    color: #050505;
+    border: none;
+    border-radius: 18px 18px 18px 4px;
     padding: 10px 14px;
     max-width: 78%;
-    font-size: 0.89rem;
+    font-size: 0.9rem;
     line-height: 1.45;
     overflow-wrap: anywhere;
     word-break: break-word;
   }
   .chat-meta-mine {
-    font-size: 0.72rem;
-    color: #d1d5db;
-    margin-bottom: 4px;
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.82);
+    margin-bottom: 3px;
     font-weight: 500;
   }
   .chat-meta-other {
-    font-size: 0.72rem;
-    color: #6b7280;
-    margin-bottom: 4px;
+    font-size: 0.7rem;
+    color: #65676b;
+    margin-bottom: 3px;
     font-weight: 500;
   }
 </style>
@@ -1161,13 +1299,11 @@ def _render_subjects_table_html(
             else ""
         )
         row_style = " style='background:#f8fafc;'" if is_teacher_subj else ""
-        bar_w = min(max(pct_val, 0.0), 100.0)
         rows_html.append(
             f"<tr{row_style}>"
             f"<td><strong>{html.escape(subj_name)}</strong>{owner_tag}</td>"
             f"<td class='rc-num'><strong>{score_val:g} / {max_marks:g}</strong> "
-            f"<span style='color:#64748b;'>({pct_val:.1f}%)</span>"
-            f"<div class='score-bar-track'><div class='score-bar-fill' style='width:{bar_w:.1f}%;background:{g_bar};'></div></div>"
+            f"<span style='color:#6b7280;'>({pct_val:.1f}%)</span>"
             f"</td>"
             f"<td class='rc-center'><span class='grade-badge' style='background:{g_bg};color:{g_fg};'>{html.escape(letter)}</span></td>"
             f"<td class='rc-center'>{status_html}</td>"
@@ -1361,267 +1497,286 @@ def _render_report_card_html(
 
 
 def _render_login_portal() -> None:
-    """Render a simple, clean single-card login or registration view."""
-    st.markdown(
-        "<div class='simple-header'>"
-        "<p class='simple-title'>🎓 Student Grade &amp; Report Card Generator</p>"
-        "<p class='simple-meta'>Sign in or create an account below</p>"
-        "</div>",
-        unsafe_allow_html=True,
-    )
+    """Render an Instagram-inspired split-screen login and registration portal."""
+    left_col, right_col = st.columns([1.15, 1.0])
 
-    tab_col1, tab_col2 = st.columns(2)
-    with tab_col1:
-        if st.button(
-            "🔑 Sign In",
-            type="primary" if st.session_state.auth_tab == "login" else "secondary",
-            use_container_width=True,
-        ):
-            st.session_state.auth_tab = "login"
-            st.rerun()
-    with tab_col2:
-        if st.button(
-            "✨ Create New Account",
-            type="primary" if st.session_state.auth_tab == "register" else "secondary",
-            use_container_width=True,
-        ):
-            st.session_state.auth_tab = "register"
-            st.rerun()
+    with left_col:
+        st.markdown(
+            "<div style='padding: 8px 12px 12px 4px;'>"
+            "<div class='ig-brand-mark'>🎓</div>"
+            "<div class='ig-hero-headline'>"
+            "Track every grade from your<br>"
+            "<span class='ig-hero-gradient'>academic journey.</span>"
+            "</div>"
+            "<div class='ig-fan-wrap'>"
+            "  <div class='ig-fan-card ig-fan-left'>"
+            "    <div class='ig-fan-tag'>Mathematics</div>"
+            "    <div class='ig-fan-big'>94%</div>"
+            "    <div class='ig-fan-sub'>Grade A &middot; PASS</div>"
+            "  </div>"
+            "  <div class='ig-fan-card ig-fan-center'>"
+            "    <div class='ig-fan-tag'>Report Card</div>"
+            "    <div class='ig-fan-big'>3.92</div>"
+            "    <div class='ig-fan-sub'>Highest Honors &middot; GPA</div>"
+            "  </div>"
+            "  <div class='ig-fan-card ig-fan-right'>"
+            "    <div class='ig-fan-tag'>Transcript</div>"
+            "    <div class='ig-fan-big'>PASS</div>"
+            "    <div class='ig-fan-sub'>All Courses Ready</div>"
+            "  </div>"
+            "</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
 
-    if st.session_state.auth_tab == "login":
-        with _card_container():
-            login_username = st.text_input(
-                "Username or Email",
-                placeholder="Enter your username or email",
-                key="login_username_input",
-            )
-            login_password = st.text_input(
-                "Password",
-                type="password",
-                placeholder="Enter password",
-                key="login_password_input",
-            )
-            if st.button("Sign In to Portal", type="primary", use_container_width=True):
-                matched = authenticate_user(
-                    st.session_state.users,
-                    login_username,
-                    login_password,
+    with right_col:
+        if st.session_state.auth_tab == "login":
+            with _card_container():
+                st.markdown("<div class='ig-login-heading'>Log into Student Portal</div>", unsafe_allow_html=True)
+                login_username = st.text_input(
+                    "Username or email",
+                    placeholder="Username or email",
+                    label_visibility="collapsed",
+                    key="login_username_input",
                 )
-                if matched is not None:
-                    _login_as(matched)
-                    st.rerun()
-                else:
-                    st.error("Invalid username or password.")
-
-            st.divider()
-            with st.expander("📧 Forgot Password? Reset via Email"):
-                secret_resend_key = ""
-                try:
-                    secrets_obj = getattr(st, "secrets", None)
-                    if secrets_obj and "RESEND_API_KEY" in secrets_obj:
-                        secret_resend_key = str(secrets_obj["RESEND_API_KEY"])
-                except Exception:  # noqa: BLE001
-                    secret_resend_key = ""
-                active_resend_key = get_configured_resend_api_key(secret_resend_key)
-
-                rec_username = st.text_input(
-                    "Username",
-                    placeholder="Enter your exact username (e.g., alex, teacher)",
-                    key="rec_username_input",
+                login_password = st.text_input(
+                    "Password",
+                    type="password",
+                    placeholder="Password",
+                    label_visibility="collapsed",
+                    key="login_password_input",
                 )
-                st.caption(
-                    "Enter your exact username (required in case multiple accounts share an email). "
-                    "The 6-digit code will be sent to that account's registered email."
-                )
-                if st.button("📨 Send 6-Digit Recovery Code", use_container_width=True):
-                    if not rec_username.strip():
-                        st.warning("Please enter your username.")
+                if st.button("Sign In to Portal", type="primary", use_container_width=True):
+                    matched = authenticate_user(
+                        st.session_state.users,
+                        login_username,
+                        login_password,
+                    )
+                    if matched is not None:
+                        _login_as(matched)
+                        st.rerun()
                     else:
-                        target_acct = find_user_by_username(
-                            st.session_state.users,
-                            rec_username,
-                        )
-                        if target_acct is None or not target_acct.email or "@" not in target_acct.email:
-                            # Generic message: never reveal whether a username exists
-                            st.session_state.recovery_pending = None
-                            st.markdown(
-                                "<div class='info-strip'>✅ If an account with that username exists, "
-                                "a 6-digit recovery code has been sent to its registered email (valid for 10 minutes).</div>",
-                                unsafe_allow_html=True,
-                            )
+                        st.error("Invalid username or password.")
+
+                with st.expander("Forgot password?"):
+                    secret_resend_key = ""
+                    try:
+                        secrets_obj = getattr(st, "secrets", None)
+                        if secrets_obj and "RESEND_API_KEY" in secrets_obj:
+                            secret_resend_key = str(secrets_obj["RESEND_API_KEY"])
+                    except Exception:  # noqa: BLE001
+                        secret_resend_key = ""
+                    active_resend_key = get_configured_resend_api_key(secret_resend_key)
+
+                    rec_username = st.text_input(
+                        "Username",
+                        placeholder="Enter your exact username",
+                        key="rec_username_input",
+                    )
+                    st.caption(
+                        "Enter your exact username (required in case multiple accounts share an email). "
+                        "The 6-digit code will be sent to that account's registered email."
+                    )
+                    if st.button("📨 Send 6-Digit Recovery Code", use_container_width=True):
+                        if not rec_username.strip():
+                            st.warning("Please enter your username.")
                         else:
-                            dest_email = target_acct.email.strip()
-                            new_session = create_recovery_session(
-                                target_acct.username,
-                                dest_email,
+                            target_acct = find_user_by_username(
+                                st.session_state.users,
+                                rec_username,
                             )
-                            ok_sent, send_msg = send_resend_recovery_email(
-                                api_key=active_resend_key,
-                                to_email=dest_email,
-                                full_name=target_acct.full_name,
-                                username=target_acct.username,
-                                code=str(new_session["code"]),
-                            )
-                            if ok_sent:
-                                st.session_state.recovery_pending = new_session
-                                masked = mask_email(dest_email)
+                            if target_acct is None or not target_acct.email or "@" not in target_acct.email:
+                                st.session_state.recovery_pending = None
                                 st.markdown(
-                                    f"<div class='info-strip'>✅ Recovery code sent to "
-                                    f"<strong>{html.escape(masked)}</strong> (valid for 10 minutes).</div>",
+                                    "<div class='info-strip'>✅ If an account with that username exists, "
+                                    "a 6-digit recovery code has been sent to its registered email (valid for 10 minutes).</div>",
                                     unsafe_allow_html=True,
                                 )
                             else:
-                                st.session_state.recovery_pending = None
-                                st.warning(send_msg)
+                                dest_email = target_acct.email.strip()
+                                new_session = create_recovery_session(
+                                    target_acct.username,
+                                    dest_email,
+                                )
+                                ok_sent, send_msg = send_resend_recovery_email(
+                                    api_key=active_resend_key,
+                                    to_email=dest_email,
+                                    full_name=target_acct.full_name,
+                                    username=target_acct.username,
+                                    code=str(new_session["code"]),
+                                )
+                                if ok_sent:
+                                    st.session_state.recovery_pending = new_session
+                                    masked = mask_email(dest_email)
+                                    st.markdown(
+                                        f"<div class='info-strip'>✅ Recovery code sent to "
+                                        f"<strong>{html.escape(masked)}</strong> (valid for 10 minutes).</div>",
+                                        unsafe_allow_html=True,
+                                    )
+                                else:
+                                    st.session_state.recovery_pending = None
+                                    st.warning(send_msg)
 
-                pending = st.session_state.recovery_pending
-                if isinstance(pending, dict) and pending.get("username") and not pending.get("used"):
-                    entered_code = st.text_input(
-                        "6-Digit Code from Email",
-                        key="rec_verify_code_input",
-                    )
-                    new_reset_pwd = st.text_input(
-                        "New Password (min. 6 characters)",
-                        type="password",
-                        key="rec_new_password_input",
-                    )
-                    if st.button("🔐 Reset Password", type="primary", use_container_width=True):
-                        ok_rst, rst_msg = verify_and_consume_recovery_code(
-                            st.session_state.users,
-                            pending,
-                            entered_code,
-                            new_reset_pwd,
+                    pending = st.session_state.recovery_pending
+                    if isinstance(pending, dict) and pending.get("username") and not pending.get("used"):
+                        entered_code = st.text_input(
+                            "6-Digit Code from Email",
+                            key="rec_verify_code_input",
                         )
-                        if ok_rst:
-                            st.session_state.recovery_pending = None
-                            st.markdown(
-                                f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
-                                unsafe_allow_html=True,
+                        new_reset_pwd = st.text_input(
+                            "New Password (min. 6 characters)",
+                            type="password",
+                            key="rec_new_password_input",
+                        )
+                        if st.button("🔐 Reset Password", type="primary", use_container_width=True):
+                            ok_rst, rst_msg = verify_and_consume_recovery_code(
+                                st.session_state.users,
+                                pending,
+                                entered_code,
+                                new_reset_pwd,
                             )
-                        else:
-                            if pending.get("locked") or not pending.get("code"):
+                            if ok_rst:
                                 st.session_state.recovery_pending = None
-                            st.error(rst_msg)
-    else:
-        with _card_container():
-            rcol1, rcol2 = st.columns(2)
-            with rcol1:
-                reg_role = st.selectbox(
-                    "Account Role",
-                    options=list(VALID_ROLES),
-                    index=0,
-                    key="reg_role_select",
-                )
-            with rcol2:
-                reg_full_name = st.text_input(
-                    "Full Name",
-                    placeholder="e.g., Jordan Taylor",
-                    key="reg_full_name_input",
-                )
-            rcol3, rcol4 = st.columns(2)
-            with rcol3:
-                reg_username = st.text_input(
-                    "Username",
-                    placeholder="e.g., jordan",
-                    key="reg_username_input",
-                )
-            with rcol4:
-                reg_password = st.text_input(
-                    "Password (min. 6 chars)",
-                    type="password",
-                    key="reg_password_input",
-                )
-            rcol5, rcol6 = st.columns(2)
-            with rcol5:
-                reg_email = st.text_input(
-                    "Recovery Email",
-                    placeholder="you@email.com",
-                    key="reg_email_input",
-                )
-            with rcol6:
-                reg_school_name = st.text_input(
-                    "School Name",
-                    value=DEFAULT_SCHOOL,
-                    key="reg_school_name_input",
-                )
+                                st.markdown(
+                                    f"<div class='info-strip'>✅ {html.escape(rst_msg)}</div>",
+                                    unsafe_allow_html=True,
+                                )
+                            else:
+                                if pending.get("locked") or not pending.get("code"):
+                                    st.session_state.recovery_pending = None
+                                st.error(rst_msg)
 
-            reg_grade_level = "Administrator"
-            reg_elective_1 = ELECTIVE_OPTIONS[0]
-            reg_elective_2 = ELECTIVE_OPTIONS[1]
-            reg_teaching_subject = "Math"
+                st.divider()
+                if st.button("Create new account", type="secondary", use_container_width=True):
+                    st.session_state.auth_tab = "register"
+                    st.rerun()
+                st.markdown("<div class='ig-footer-brand'>Student Grade Portal</div>", unsafe_allow_html=True)
+        else:
+            with _card_container():
+                st.markdown("<div class='ig-login-heading'>Create new account</div>", unsafe_allow_html=True)
+                rcol1, rcol2 = st.columns(2)
+                with rcol1:
+                    reg_role = st.selectbox(
+                        "Account Role",
+                        options=list(VALID_ROLES),
+                        index=0,
+                        key="reg_role_select",
+                    )
+                with rcol2:
+                    reg_full_name = st.text_input(
+                        "Full Name",
+                        placeholder="e.g., Jordan Taylor",
+                        key="reg_full_name_input",
+                    )
+                rcol3, rcol4 = st.columns(2)
+                with rcol3:
+                    reg_username = st.text_input(
+                        "Username",
+                        placeholder="e.g., jordan",
+                        key="reg_username_input",
+                    )
+                with rcol4:
+                    reg_password = st.text_input(
+                        "Password (min. 6 chars)",
+                        type="password",
+                        key="reg_password_input",
+                    )
+                rcol5, rcol6 = st.columns(2)
+                with rcol5:
+                    reg_email = st.text_input(
+                        "Recovery Email",
+                        placeholder="you@email.com",
+                        key="reg_email_input",
+                    )
+                with rcol6:
+                    reg_school_name = st.text_input(
+                        "School Name",
+                        value=DEFAULT_SCHOOL,
+                        key="reg_school_name_input",
+                    )
 
-            if reg_role == ROLE_TEACHER:
-                st.caption("👩‍🏫 Select the Grade Level and Course/Subject you teach:")
-                tcol1, tcol2 = st.columns(2)
-                with tcol1:
+                reg_grade_level = "Administrator"
+                reg_elective_1 = ELECTIVE_OPTIONS[0]
+                reg_elective_2 = ELECTIVE_OPTIONS[1]
+                reg_teaching_subject = "Math"
+
+                if reg_role == ROLE_TEACHER:
+                    st.caption("Select the Grade Level and Course/Subject you teach:")
+                    tcol1, tcol2 = st.columns(2)
+                    with tcol1:
+                        reg_grade_level = st.selectbox(
+                            "Grade Level You Teach",
+                            options=list(GRADE_LEVEL_OPTIONS),
+                            index=2,
+                            key="reg_teacher_grade_select",
+                        )
+                    with tcol2:
+                        reg_teaching_subject = st.selectbox(
+                            "Course / Subject You Teach",
+                            options=list(ALL_SUBJECT_OPTIONS),
+                            index=2,
+                            key="reg_teaching_subject_select",
+                        )
+                elif reg_role == ROLE_STUDENT:
                     reg_grade_level = st.selectbox(
-                        "Grade Level You Teach",
+                        "Grade Level",
                         options=list(GRADE_LEVEL_OPTIONS),
                         index=2,
-                        key="reg_teacher_grade_select",
+                        key="reg_grade_level_input",
                     )
-                with tcol2:
-                    reg_teaching_subject = st.selectbox(
-                        "Course / Subject You Teach",
-                        options=list(ALL_SUBJECT_OPTIONS),
-                        index=2,
-                        key="reg_teaching_subject_select",
-                    )
-            elif reg_role == ROLE_STUDENT:
-                reg_grade_level = st.selectbox(
-                    "Grade Level",
-                    options=list(GRADE_LEVEL_OPTIONS),
-                    index=2,
-                    key="reg_grade_level_input",
-                )
-                st.caption("Core Subjects: History, Science, Math, English (8-digit ID assigned automatically)")
-                ecol1, ecol2 = st.columns(2)
-                with ecol1:
-                    reg_elective_1 = st.selectbox(
-                        "1st Elective",
-                        options=list(ELECTIVE_OPTIONS),
-                        index=0,
-                        key="reg_elective_1_select",
-                    )
-                with ecol2:
-                    reg_elective_2 = st.selectbox(
-                        "2nd Elective",
-                        options=list(ELECTIVE_OPTIONS),
-                        index=1,
-                        key="reg_elective_2_select",
-                    )
+                    st.caption("Core Subjects: History, Science, Math, English (8-digit ID assigned automatically)")
+                    ecol1, ecol2 = st.columns(2)
+                    with ecol1:
+                        reg_elective_1 = st.selectbox(
+                            "1st Elective",
+                            options=list(ELECTIVE_OPTIONS),
+                            index=0,
+                            key="reg_elective_1_select",
+                        )
+                    with ecol2:
+                        reg_elective_2 = st.selectbox(
+                            "2nd Elective",
+                            options=list(ELECTIVE_OPTIONS),
+                            index=1,
+                            key="reg_elective_2_select",
+                        )
 
-            if st.button("✨ Create Account & Sign In", type="primary", use_container_width=True):
-                new_user, err_msg = register_user(
-                    st.session_state.users,
-                    username=reg_username,
-                    password=reg_password,
-                    full_name=reg_full_name,
-                    role=reg_role,
-                    grade_level=reg_grade_level,
-                    school_name=reg_school_name,
-                    electives=(reg_elective_1, reg_elective_2),
-                    email=reg_email,
-                    teaching_subject=reg_teaching_subject,
-                )
-                if err_msg:
-                    st.error(err_msg)
-                elif new_user is not None:
-                    if new_user.role == ROLE_STUDENT and new_user.student_id not in st.session_state.roster:
-                        st.session_state.roster[new_user.student_id] = {
-                            "student_name": new_user.full_name,
-                            "student_id": new_user.student_id,
-                            "grade_level": new_user.grade_level,
-                            "school_name": new_user.school_name,
-                            "username": new_user.username,
-                            "electives": [reg_elective_1, reg_elective_2],
-                            "is_demo": False,
-                            "custom_remarks": "",
-                            "attendance": {"present": 44, "absent": 0, "tardy": 0},
-                            "subjects": build_empty_student_subjects(reg_elective_1, reg_elective_2),
-                        }
-                    save_persistent_portal_data(st.session_state.users, st.session_state.roster)
-                    _login_as(new_user)
+                if st.button("Create Account & Sign In", type="primary", use_container_width=True):
+                    new_user, err_msg = register_user(
+                        st.session_state.users,
+                        username=reg_username,
+                        password=reg_password,
+                        full_name=reg_full_name,
+                        role=reg_role,
+                        grade_level=reg_grade_level,
+                        school_name=reg_school_name,
+                        electives=(reg_elective_1, reg_elective_2),
+                        email=reg_email,
+                        teaching_subject=reg_teaching_subject,
+                    )
+                    if err_msg:
+                        st.error(err_msg)
+                    elif new_user is not None:
+                        if new_user.role == ROLE_STUDENT and new_user.student_id not in st.session_state.roster:
+                            st.session_state.roster[new_user.student_id] = {
+                                "student_name": new_user.full_name,
+                                "student_id": new_user.student_id,
+                                "grade_level": new_user.grade_level,
+                                "school_name": new_user.school_name,
+                                "username": new_user.username,
+                                "electives": [reg_elective_1, reg_elective_2],
+                                "is_demo": False,
+                                "custom_remarks": "",
+                                "attendance": {"present": 44, "absent": 0, "tardy": 0},
+                                "subjects": build_empty_student_subjects(reg_elective_1, reg_elective_2),
+                            }
+                        save_persistent_portal_data(st.session_state.users, st.session_state.roster)
+                        _login_as(new_user)
+                        st.rerun()
+
+                st.divider()
+                if st.button("Back to Sign In", type="secondary", use_container_width=True):
+                    st.session_state.auth_tab = "login"
                     st.rerun()
 
 
@@ -1698,30 +1853,40 @@ def main() -> None:
     )
     custom_advisor_remark = str(active_rec.get("custom_remarks", ""))
 
-    # Full-Width Clean Top Header Card
+    # Instagram / Facebook Style Profile Header Card
     role_detail = (
-        f"{current_user.role} • {current_user.teaching_subject}"
+        f"{current_user.role} · {current_user.teaching_subject}"
         if is_teacher
         else current_user.role
     )
+    name_parts = [p for p in student_name.strip().split() if p]
+    initials = (
+        (name_parts[0][0] + name_parts[-1][0]).upper()
+        if len(name_parts) >= 2
+        else (student_name.strip()[:2].upper() or "ST")
+    )
     st.markdown(
         f"<div class='simple-header'>"
-        f"<p class='simple-title'>🎓 {html.escape(student_name)}</p>"
+        f"<div class='avatar-ring'><div class='avatar-inner'>{html.escape(initials)}</div></div>"
+        f"<div class='header-text-col'>"
+        f"<p class='simple-title'>{html.escape(student_name)}</p>"
         f"<div class='simple-meta'>"
         f"<span class='meta-chip meta-chip-role'>{html.escape(role_detail)}</span>"
-        f"<span class='meta-chip'>ID: {html.escape(student_id)}</span>"
+        f"<span class='meta-chip'>ID {html.escape(student_id)}</span>"
+        f"<span>&middot;</span>"
         f"<span class='meta-chip'>{html.escape(grade_level)}</span>"
+        f"<span>&middot;</span>"
         f"<span class='meta-chip'>{html.escape(school_name)}</span>"
-        f"</div></div>",
+        f"</div></div></div>",
         unsafe_allow_html=True,
     )
 
-    # Top Navigation Bar (Administrator gets separate Student, Teacher, & Queries pages; Students/Teachers get Messages)
+    # Top Navigation Bar (Administrator gets Grades, Transcript, Teachers, Reports; Students/Teachers get Messages)
     if is_admin:
-        nav_col1, nav_col2, nav_col3, nav_col4, nav_col5 = st.columns([1.6, 1.6, 1.6, 1.6, 1.1])
+        nav_col1, nav_col2, nav_col3, nav_col4, nav_col5 = st.columns([1.5, 1.5, 1.5, 1.5, 1.2])
         with nav_col1:
             if st.button(
-                "🎓 Grades",
+                "Grades",
                 type="primary" if st.session_state.active_page == "marks" else "secondary",
                 use_container_width=True,
             ):
@@ -1729,7 +1894,7 @@ def main() -> None:
                 st.rerun()
         with nav_col2:
             if st.button(
-                "📜 Transcript",
+                "Transcript",
                 type="primary" if st.session_state.active_page == "report" else "secondary",
                 use_container_width=True,
             ):
@@ -1738,7 +1903,7 @@ def main() -> None:
                 st.rerun()
         with nav_col3:
             if st.button(
-                "👩‍🏫 Teachers",
+                "Teachers",
                 type="primary" if st.session_state.active_page == "teachers" else "secondary",
                 use_container_width=True,
             ):
@@ -1746,14 +1911,14 @@ def main() -> None:
                 st.rerun()
         with nav_col4:
             if st.button(
-                "📊 Reports",
+                "Reports",
                 type="primary" if st.session_state.active_page == "queries" else "secondary",
                 use_container_width=True,
             ):
                 st.session_state.active_page = "queries"
                 st.rerun()
         with nav_col5:
-            if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
+            if st.button("Sign Out", key="top_signout", use_container_width=True):
                 _logout_user()
                 st.rerun()
     else:
@@ -1763,19 +1928,19 @@ def main() -> None:
                 for m in st.session_state.messages
                 if str(m.get("teacher_username", "")).lower() == current_user.username.lower()
             )
-            grades_nav_label = f"📝 {current_user.teaching_subject} Class"
-            report_nav_label = "📄 Class Report"
+            grades_nav_label = f"{current_user.teaching_subject}"
+            report_nav_label = "Class Report"
         else:
             my_msg_count = sum(
                 1
                 for m in st.session_state.messages
                 if str(m.get("student_id", "")) == current_user.student_id
             )
-            grades_nav_label = "📝 Subjects & Grades"
-            report_nav_label = "🎓 Transcript"
-        msg_nav_label = f"💬 Messages ({my_msg_count})" if my_msg_count else "💬 Messages"
+            grades_nav_label = "Grades"
+            report_nav_label = "Transcript"
+        msg_nav_label = f"Messages ({my_msg_count})" if my_msg_count else "Messages"
 
-        nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.9, 1.7, 1.8, 1.2])
+        nav_col1, nav_col2, nav_col3, nav_col4 = st.columns([1.8, 1.8, 1.8, 1.2])
         with nav_col1:
             if st.button(
                 grades_nav_label,
@@ -1802,7 +1967,7 @@ def main() -> None:
                 st.session_state.active_page = "messages"
                 st.rerun()
         with nav_col4:
-            if st.button("🚪 Sign Out", key="top_signout", use_container_width=True):
+            if st.button("Sign Out", key="top_signout", use_container_width=True):
                 _logout_user()
                 st.rerun()
 
@@ -1852,15 +2017,10 @@ def main() -> None:
     # =========================================================================
     if is_admin and st.session_state.active_page == "queries":
         with _card_container():
-            st.markdown("### 📊 Administrator Reports & Grade Queries")
-            st.markdown(
-                "<div class='info-strip'>🔒 <strong>Administrator Only:</strong> Run school-wide student, "
-                "subject, grade-level, and failing-student reports across the entire roster.</div>",
-                unsafe_allow_html=True,
-            )
+            st.markdown("### Administrator Reports & Grade Queries")
 
             if not st.session_state.roster:
-                st.warning("📋 No students are currently registered in the school roster.")
+                st.warning("No students are currently registered in the school roster.")
                 return
 
             query_options = [
