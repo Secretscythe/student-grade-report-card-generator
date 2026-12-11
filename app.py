@@ -98,11 +98,26 @@ CUSTOM_CSS = """
   }
 
   .stApp {
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    background-color: #f1f5f9;
+    background-image:
+      radial-gradient(at 8% 6%, rgba(59, 130, 246, 0.14) 0px, transparent 48%),
+      radial-gradient(at 92% 10%, rgba(99, 102, 241, 0.13) 0px, transparent 46%),
+      radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.10) 0px, transparent 52%);
+    background-attachment: fixed;
+  }
+
+  [data-testid="stHeader"] {
+    background: rgba(248, 250, 252, 0.72) !important;
+    backdrop-filter: blur(10px);
+  }
+
+  [data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
+    border-right: 1px solid #e2e8f0;
   }
 
   .block-container {
-    max-width: 900px !important;
+    max-width: 920px !important;
     padding-top: 3.5rem !important;
     padding-bottom: 3.5rem !important;
   }
@@ -116,20 +131,30 @@ CUSTOM_CSS = """
 
   /* Modern Hero / Top Header Card */
   .simple-header {
-    background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-top: 4px solid #2563eb;
-    border-radius: 14px;
-    padding: 18px 22px;
-    margin-bottom: 16px;
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    position: relative;
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid rgba(203, 213, 225, 0.85);
+    border-radius: 16px;
+    padding: 22px 24px 20px 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+    overflow: hidden;
+  }
+  .simple-header::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: linear-gradient(90deg, #1d4ed8 0%, #4f46e5 50%, #0ea5e9 100%);
   }
   .simple-title {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
-    font-size: 1.48rem;
+    font-size: 1.55rem;
     font-weight: 800;
     color: #0f172a;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.025em;
     margin: 0;
     overflow-wrap: anywhere;
     word-break: break-word;
@@ -137,7 +162,7 @@ CUSTOM_CSS = """
   .simple-meta {
     font-size: 0.88rem;
     color: #475569;
-    margin: 6px 0 0 0;
+    margin: 8px 0 0 0;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -146,11 +171,11 @@ CUSTOM_CSS = """
   .meta-chip {
     display: inline-flex;
     align-items: center;
-    background: #f1f5f9;
+    background: #f8fafc;
     color: #334155;
     border: 1px solid #e2e8f0;
     border-radius: 999px;
-    padding: 2px 10px;
+    padding: 3px 11px;
     font-size: 0.78rem;
     font-weight: 600;
     max-width: 100%;
@@ -158,18 +183,37 @@ CUSTOM_CSS = """
     word-break: break-word;
   }
   .meta-chip-role {
-    background: #eff6ff;
+    background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%);
     color: #1d4ed8;
     border-color: #bfdbfe;
   }
 
-  /* Card Containers */
+  /* Elevated Glass-White Card Containers */
   [data-testid="stVerticalBlockBorderWrapper"] {
-    background: #ffffff;
-    border-radius: 14px !important;
-    border: 1px solid #e2e8f0 !important;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.04) !important;
-    padding: 16px !important;
+    background: rgba(255, 255, 255, 0.96);
+    border-radius: 16px !important;
+    border: 1px solid rgba(203, 213, 225, 0.85) !important;
+    box-shadow: 0 12px 32px -14px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+    padding: 18px !important;
+  }
+
+  /* Polished Form Inputs & Selectboxes */
+  [data-testid="stTextInput"] input,
+  [data-testid="stNumberInput"] input {
+    border-radius: 10px !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
+  }
+  [data-testid="stTextInput"] input:focus,
+  [data-testid="stNumberInput"] input:focus {
+    border-color: #2563eb !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+  }
+  [data-testid="stSelectbox"] > div > div {
+    border-radius: 10px !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
   }
 
   /* Styled Expanders */
@@ -177,80 +221,85 @@ CUSTOM_CSS = """
     background: #f8fafc;
     border: 1px solid #e2e8f0 !important;
     border-radius: 12px !important;
-    margin-top: 8px;
-    margin-bottom: 8px;
+    margin-top: 10px;
+    margin-bottom: 10px;
     overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
   }
   [data-testid="stExpander"] summary {
     font-weight: 600 !important;
     color: #1e293b !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
   }
 
   /* Polished Buttons */
   .stButton > button {
-    border-radius: 10px !important;
+    border-radius: 11px !important;
     font-weight: 600 !important;
-    transition: all 0.15s ease !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #1e293b !important;
+    transition: all 0.16s ease !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+  }
+  .stButton > button:hover {
+    border-color: #93c5fd !important;
+    background: #f8fafc !important;
+    transform: translateY(-1px);
   }
   .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !important;
+    background: linear-gradient(135deg, #1d4ed8 0%, #4f46e5 100%) !important;
+    color: #ffffff !important;
     border: none !important;
-    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.25) !important;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28) !important;
   }
   .stButton > button[kind="primary"]:hover {
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+    background: linear-gradient(135deg, #1e40af 0%, #4338ca 100%) !important;
+    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.36) !important;
     transform: translateY(-1px);
   }
   .stDownloadButton > button {
-    border-radius: 10px !important;
+    border-radius: 11px !important;
     font-weight: 600 !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    transition: all 0.16s ease !important;
+  }
+  .stDownloadButton > button:hover {
+    border-color: #2563eb !important;
+    background: #eff6ff !important;
   }
 
   .info-strip {
-    background: #eff6ff;
+    background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);
     border: 1px solid #bfdbfe;
     border-left: 4px solid #2563eb;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 12px 16px;
     font-size: 0.9rem;
     color: #1e293b;
     margin-bottom: 12px;
   }
   .warn-strip {
-    background: #fffbeb;
+    background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%);
     border: 1px solid #fde68a;
     border-left: 4px solid #d97706;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 12px 16px;
     font-size: 0.9rem;
     color: #78350f;
     margin-bottom: 12px;
   }
   .alert-strip {
-    background: #fef2f2;
+    background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
     border: 1px solid #fecaca;
     border-left: 4px solid #dc2626;
-    border-radius: 10px;
+    border-radius: 11px;
     padding: 12px 16px;
     font-size: 0.9rem;
     color: #7f1d1d;
     margin-bottom: 12px;
-  }
-
-  /* Demo Login Sub-Cards */
-  .demo-subcard {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 8px 10px;
-    margin-top: 6px;
-    text-align: center;
-    font-size: 0.78rem;
-    color: #475569;
-    line-height: 1.4;
-  }
-  .demo-subcard strong {
-    color: #0f172a;
   }
 
   /* Sidebar Profile Card */
@@ -304,14 +353,14 @@ CUSTOM_CSS = """
     background: #ffffff;
   }
   .rc-table th {
-    background: #0f172a;
+    background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
     color: #f8fafc;
-    padding: 12px 14px;
+    padding: 13px 14px;
     text-align: left;
     font-weight: 700;
-    font-size: 0.76rem;
+    font-size: 0.75rem;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.055em;
   }
   .rc-table td {
     padding: 12px 14px;
@@ -319,8 +368,12 @@ CUSTOM_CSS = """
     color: #0f172a;
     vertical-align: middle;
   }
+  .rc-table tbody tr:nth-child(even) {
+    background: #fcfdff;
+  }
   .rc-table tbody tr:hover {
-    background: #f8fafc;
+    background: #eff6ff;
+    transition: background 0.12s ease;
   }
   .rc-table tfoot td {
     background: #f1f5f9;
@@ -442,15 +495,20 @@ CUSTOM_CSS = """
     }
   }
   .kpi-card {
-    background: #ffffff;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
     border: 1px solid #e2e8f0;
     border-top: 3px solid #2563eb;
-    border-radius: 12px;
-    padding: 14px 12px;
+    border-radius: 13px;
+    padding: 16px 12px;
     text-align: center;
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03);
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
     min-width: 0;
     overflow-wrap: anywhere;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.14);
   }
   .kpi-label {
     font-size: 0.72rem;
