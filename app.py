@@ -94,26 +94,26 @@ CUSTOM_CSS = """
 
   html, body, [class*="css"] {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    color: #0f172a;
+    color: #1c1917;
   }
 
   .stApp {
-    background-color: #f1f5f9;
+    background-color: #f6f5f1;
     background-image:
-      radial-gradient(at 8% 6%, rgba(59, 130, 246, 0.14) 0px, transparent 48%),
-      radial-gradient(at 92% 10%, rgba(99, 102, 241, 0.13) 0px, transparent 46%),
-      radial-gradient(at 50% 100%, rgba(14, 165, 233, 0.10) 0px, transparent 52%);
+      radial-gradient(at 8% 5%, rgba(15, 118, 110, 0.12) 0px, transparent 48%),
+      radial-gradient(at 92% 8%, rgba(217, 119, 6, 0.11) 0px, transparent 46%),
+      radial-gradient(at 50% 100%, rgba(13, 148, 136, 0.08) 0px, transparent 54%);
     background-attachment: fixed;
   }
 
   [data-testid="stHeader"] {
-    background: rgba(248, 250, 252, 0.72) !important;
+    background: rgba(246, 245, 241, 0.78) !important;
     backdrop-filter: blur(10px);
   }
 
   [data-testid="stSidebar"] {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-right: 1px solid #e2e8f0;
+    background: linear-gradient(180deg, #ffffff 0%, #f5f5f4 100%) !important;
+    border-right: 1px solid #e7e5e4;
   }
 
   .block-container {
@@ -132,12 +132,12 @@ CUSTOM_CSS = """
   /* Modern Hero / Top Header Card */
   .simple-header {
     position: relative;
-    background: rgba(255, 255, 255, 0.96);
-    border: 1px solid rgba(203, 213, 225, 0.85);
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid #e7e5e4;
     border-radius: 16px;
     padding: 22px 24px 20px 24px;
     margin-bottom: 18px;
-    box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.10), 0 2px 6px rgba(15, 23, 42, 0.04);
+    box-shadow: 0 10px 30px -12px rgba(28, 25, 23, 0.09), 0 2px 6px rgba(28, 25, 23, 0.03);
     overflow: hidden;
   }
   .simple-header::before {
@@ -147,13 +147,13 @@ CUSTOM_CSS = """
     left: 0;
     right: 0;
     height: 4px;
-    background: linear-gradient(90deg, #1d4ed8 0%, #4f46e5 50%, #0ea5e9 100%);
+    background: linear-gradient(90deg, #134e4a 0%, #0f766e 55%, #d97706 100%);
   }
   .simple-title {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-size: 1.55rem;
     font-weight: 800;
-    color: #0f172a;
+    color: #1c1917;
     letter-spacing: -0.025em;
     margin: 0;
     overflow-wrap: anywhere;
@@ -161,7 +161,7 @@ CUSTOM_CSS = """
   }
   .simple-meta {
     font-size: 0.88rem;
-    color: #475569;
+    color: #57534e;
     margin: 8px 0 0 0;
     display: flex;
     flex-wrap: wrap;
@@ -171,9 +171,9 @@ CUSTOM_CSS = """
   .meta-chip {
     display: inline-flex;
     align-items: center;
-    background: #f8fafc;
-    color: #334155;
-    border: 1px solid #e2e8f0;
+    background: #f5f5f4;
+    color: #44403c;
+    border: 1px solid #e7e5e4;
     border-radius: 999px;
     padding: 3px 11px;
     font-size: 0.78rem;
@@ -183,17 +183,17 @@ CUSTOM_CSS = """
     word-break: break-word;
   }
   .meta-chip-role {
-    background: linear-gradient(135deg, #eff6ff 0%, #eef2ff 100%);
-    color: #1d4ed8;
-    border-color: #bfdbfe;
+    background: linear-gradient(135deg, #f0fdfa 0%, #ccfbf1 100%);
+    color: #0f766e;
+    border-color: #99f6e4;
   }
 
   /* Elevated Glass-White Card Containers */
   [data-testid="stVerticalBlockBorderWrapper"] {
-    background: rgba(255, 255, 255, 0.96);
+    background: rgba(255, 255, 255, 0.97);
     border-radius: 16px !important;
-    border: 1px solid rgba(203, 213, 225, 0.85) !important;
-    box-shadow: 0 12px 32px -14px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+    border: 1px solid #e7e5e4 !important;
+    box-shadow: 0 12px 32px -14px rgba(28, 25, 23, 0.08), 0 2px 6px rgba(28, 25, 23, 0.03) !important;
     padding: 18px !important;
   }
 
@@ -201,34 +201,34 @@ CUSTOM_CSS = """
   [data-testid="stTextInput"] input,
   [data-testid="stNumberInput"] input {
     border-radius: 10px !important;
-    border-color: #cbd5e1 !important;
+    border-color: #d6d3d1 !important;
     background: #ffffff !important;
     transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
   }
   [data-testid="stTextInput"] input:focus,
   [data-testid="stNumberInput"] input:focus {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14) !important;
+    border-color: #0f766e !important;
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16) !important;
   }
   [data-testid="stSelectbox"] > div > div {
     border-radius: 10px !important;
-    border-color: #cbd5e1 !important;
+    border-color: #d6d3d1 !important;
     background: #ffffff !important;
   }
 
   /* Styled Expanders */
   [data-testid="stExpander"] {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0 !important;
+    background: #fafaf9;
+    border: 1px solid #e7e5e4 !important;
     border-radius: 12px !important;
     margin-top: 10px;
     margin-bottom: 10px;
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.03);
   }
   [data-testid="stExpander"] summary {
     font-weight: 600 !important;
-    color: #1e293b !important;
+    color: #292524 !important;
     padding-top: 4px !important;
     padding-bottom: 4px !important;
   }
@@ -237,53 +237,56 @@ CUSTOM_CSS = """
   .stButton > button {
     border-radius: 11px !important;
     font-weight: 600 !important;
-    border: 1px solid #cbd5e1 !important;
+    border: 1px solid #d6d3d1 !important;
     background: #ffffff !important;
-    color: #1e293b !important;
+    color: #292524 !important;
     transition: all 0.16s ease !important;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04) !important;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04) !important;
   }
   .stButton > button:hover {
-    border-color: #93c5fd !important;
-    background: #f8fafc !important;
+    border-color: #5eead4 !important;
+    background: #f0fdfa !important;
+    color: #134e4a !important;
     transform: translateY(-1px);
   }
   .stButton > button[kind="primary"] {
-    background: linear-gradient(135deg, #1d4ed8 0%, #4f46e5 100%) !important;
+    background: linear-gradient(135deg, #115e59 0%, #0f766e 60%, #0d9488 100%) !important;
     color: #ffffff !important;
     border: none !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.28) !important;
+    box-shadow: 0 4px 12px rgba(15, 118, 110, 0.28) !important;
   }
   .stButton > button[kind="primary"]:hover {
-    background: linear-gradient(135deg, #1e40af 0%, #4338ca 100%) !important;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.36) !important;
+    background: linear-gradient(135deg, #134e4a 0%, #115e59 100%) !important;
+    box-shadow: 0 6px 16px rgba(15, 118, 110, 0.36) !important;
     transform: translateY(-1px);
   }
   .stDownloadButton > button {
     border-radius: 11px !important;
     font-weight: 600 !important;
-    border: 1px solid #cbd5e1 !important;
+    border: 1px solid #d6d3d1 !important;
     background: #ffffff !important;
+    color: #292524 !important;
     transition: all 0.16s ease !important;
   }
   .stDownloadButton > button:hover {
-    border-color: #2563eb !important;
-    background: #eff6ff !important;
+    border-color: #0f766e !important;
+    background: #f0fdfa !important;
+    color: #134e4a !important;
   }
 
   .info-strip {
-    background: linear-gradient(135deg, #eff6ff 0%, #f0f9ff 100%);
-    border: 1px solid #bfdbfe;
-    border-left: 4px solid #2563eb;
+    background: linear-gradient(135deg, #f0fdfa 0%, #f5f5f4 100%);
+    border: 1px solid #99f6e4;
+    border-left: 4px solid #0f766e;
     border-radius: 11px;
     padding: 12px 16px;
     font-size: 0.9rem;
-    color: #1e293b;
+    color: #134e4a;
     margin-bottom: 12px;
   }
   .warn-strip {
-    background: linear-gradient(135deg, #fffbeb 0%, #fefce8 100%);
-    border: 1px solid #fde68a;
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+    border: 1px solid #fcd34d;
     border-left: 4px solid #d97706;
     border-radius: 11px;
     padding: 12px 16px;
@@ -292,26 +295,26 @@ CUSTOM_CSS = """
     margin-bottom: 12px;
   }
   .alert-strip {
-    background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
-    border: 1px solid #fecaca;
-    border-left: 4px solid #dc2626;
+    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%);
+    border: 1px solid #fda4af;
+    border-left: 4px solid #e11d48;
     border-radius: 11px;
     padding: 12px 16px;
     font-size: 0.9rem;
-    color: #7f1d1d;
+    color: #881337;
     margin-bottom: 12px;
   }
 
   /* Sidebar Profile Card */
   .user-profile-box {
     background: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-top: 3px solid #2563eb;
+    border: 1px solid #e7e5e4;
+    border-top: 3px solid #0f766e;
     border-radius: 12px;
     padding: 14px;
     margin-bottom: 10px;
-    color: #0f172a;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    color: #1c1917;
+    box-shadow: 0 2px 8px rgba(28, 25, 23, 0.04);
   }
   .user-profile-top {
     display: flex;
@@ -323,11 +326,11 @@ CUSTOM_CSS = """
   .user-profile-name {
     font-weight: 800;
     font-size: 0.95rem;
-    color: #0f172a;
+    color: #1c1917;
   }
   .role-badge-student, .role-badge-instructor, .role-badge-admin {
-    background: #dbeafe;
-    color: #1e40af;
+    background: #ccfbf1;
+    color: #115e59;
     font-size: 0.7rem;
     font-weight: 800;
     text-transform: uppercase;
@@ -336,7 +339,7 @@ CUSTOM_CSS = """
   }
   .user-profile-meta {
     font-size: 0.82rem;
-    color: #475569;
+    color: #57534e;
     line-height: 1.5;
   }
 
@@ -347,14 +350,14 @@ CUSTOM_CSS = """
     border-spacing: 0;
     margin: 10px 0 16px 0;
     font-size: 0.93rem;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #e7e5e4;
     border-radius: 12px;
     overflow: hidden;
     background: #ffffff;
   }
   .rc-table th {
-    background: linear-gradient(90deg, #0f172a 0%, #1e293b 100%);
-    color: #f8fafc;
+    background: linear-gradient(90deg, #134e4a 0%, #0f766e 100%);
+    color: #fafaf9;
     padding: 13px 14px;
     text-align: left;
     font-weight: 700;
@@ -364,22 +367,22 @@ CUSTOM_CSS = """
   }
   .rc-table td {
     padding: 12px 14px;
-    border-bottom: 1px solid #f1f5f9;
-    color: #0f172a;
+    border-bottom: 1px solid #f5f5f4;
+    color: #1c1917;
     vertical-align: middle;
   }
   .rc-table tbody tr:nth-child(even) {
-    background: #fcfdff;
+    background: #fafaf9;
   }
   .rc-table tbody tr:hover {
-    background: #eff6ff;
+    background: #f0fdfa;
     transition: background 0.12s ease;
   }
   .rc-table tfoot td {
-    background: #f1f5f9;
+    background: #f5f5f4;
     font-weight: 800;
-    color: #0f172a;
-    border-top: 2px solid #cbd5e1;
+    color: #1c1917;
+    border-top: 2px solid #d6d3d1;
     border-bottom: none;
   }
   .rc-num { text-align: right !important; }
@@ -495,26 +498,26 @@ CUSTOM_CSS = """
     }
   }
   .kpi-card {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-    border: 1px solid #e2e8f0;
-    border-top: 3px solid #2563eb;
+    background: linear-gradient(180deg, #ffffff 0%, #fafaf9 100%);
+    border: 1px solid #e7e5e4;
+    border-top: 3px solid #0f766e;
     border-radius: 13px;
     padding: 16px 12px;
     text-align: center;
-    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 4px 12px -4px rgba(28, 25, 23, 0.06);
     min-width: 0;
     overflow-wrap: anywhere;
     transition: transform 0.15s ease, box-shadow 0.15s ease;
   }
   .kpi-card:hover {
     transform: translateY(-2px);
-    box-shadow: 0 8px 18px -6px rgba(37, 99, 235, 0.14);
+    box-shadow: 0 8px 18px -6px rgba(15, 118, 110, 0.16);
   }
   .kpi-label {
     font-size: 0.72rem;
     text-transform: uppercase;
     letter-spacing: 0.05em;
-    color: #64748b;
+    color: #57534e;
     font-weight: 700;
     margin-bottom: 5px;
   }
@@ -522,23 +525,23 @@ CUSTOM_CSS = """
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
     font-size: 1.5rem;
     font-weight: 800;
-    color: #0f172a;
+    color: #1c1917;
   }
   .rc-remarks {
-    border: 1px solid #bfdbfe;
-    border-left: 4px solid #2563eb;
-    background: #eff6ff;
+    border: 1px solid #99f6e4;
+    border-left: 4px solid #0f766e;
+    background: #f0fdfa;
     padding: 14px 18px;
     border-radius: 10px;
     font-size: 0.9rem;
     line-height: 1.55;
-    color: #1e293b;
+    color: #134e4a;
   }
 
   /* Teacher-Student Chat Bubbles */
   .chat-box {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
+    background: #fafaf9;
+    border: 1px solid #e7e5e4;
     border-radius: 12px;
     padding: 14px;
     margin: 10px 0 14px 0;
@@ -556,7 +559,7 @@ CUSTOM_CSS = """
     margin-bottom: 10px;
   }
   .chat-bubble-mine {
-    background: #2563eb;
+    background: linear-gradient(135deg, #115e59 0%, #0f766e 100%);
     color: #ffffff;
     border-radius: 14px 14px 4px 14px;
     padding: 10px 14px;
@@ -568,8 +571,8 @@ CUSTOM_CSS = """
   }
   .chat-bubble-other {
     background: #ffffff;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
+    color: #1c1917;
+    border: 1px solid #d6d3d1;
     border-radius: 14px 14px 14px 4px;
     padding: 10px 14px;
     max-width: 78%;
@@ -580,13 +583,13 @@ CUSTOM_CSS = """
   }
   .chat-meta-mine {
     font-size: 0.72rem;
-    color: #dbeafe;
+    color: #ccfbf1;
     margin-bottom: 4px;
     font-weight: 600;
   }
   .chat-meta-other {
     font-size: 0.72rem;
-    color: #64748b;
+    color: #78716c;
     margin-bottom: 4px;
     font-weight: 600;
   }
