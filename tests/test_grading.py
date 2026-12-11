@@ -311,12 +311,19 @@ class TestGradingCalculations(unittest.TestCase):
         fake_st.selectbox = lambda label, options, index=0, **kw: options[index]  # type: ignore[attr-defined]
         fake_st.slider = lambda label, value=60, **kw: value  # type: ignore[attr-defined]
         fake_st.checkbox = lambda label, value=False, **kw: value  # type: ignore[attr-defined]
-        fake_st.text_input = lambda label, value="", **kw: value  # type: ignore[attr-defined]
+        def _smoke_text_input(label: str, value: str = "", **kw: object) -> str:
+            if kw.get("key") == "login_username_input":
+                return "admin"
+            if kw.get("key") == "login_password_input":
+                return "admin123"
+            return value
+
+        fake_st.text_input = _smoke_text_input  # type: ignore[attr-defined]
         fake_st.number_input = lambda label, value=0.0, **kw: value  # type: ignore[attr-defined]
         fake_st.file_uploader = lambda *a, **kw: None  # type: ignore[attr-defined]
         fake_st.download_button = lambda *a, **kw: False  # type: ignore[attr-defined]
         fake_st.button = (  # type: ignore[attr-defined]
-            lambda label, **kw: "Admin Login" in str(label) or "Generate Report Card" in str(label)
+            lambda label, **kw: "Sign In to Portal" in str(label) or "Generate Report Card" in str(label)
         )
 
         had_st = "streamlit" in sys.modules

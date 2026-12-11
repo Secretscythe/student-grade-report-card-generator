@@ -34,7 +34,6 @@ if (
 from auth import (
     ALL_SUBJECT_OPTIONS,
     DEFAULT_SCHOOL,
-    DEMO_STUDENT_USERNAMES,
     ELECTIVE_OPTIONS,
     GRADE_LEVEL_OPTIONS,
     ROLE_ADMIN,
@@ -1376,38 +1375,6 @@ def _render_login_portal() -> None:
                     st.error("Invalid username or password.")
 
             st.divider()
-            st.caption("⚡ **Quick Demo Logins** — each click cycles to the next demo account")
-            demo_groups = {
-                "student": ("🎓", "Student Login", [u for u in DEMO_STUDENT_USERNAMES if u in st.session_state.users]),
-                "teacher": ("👩‍🏫", "Teacher Login", [u for u in ("teacher", "mr_kim", "ms_elena") if u in st.session_state.users]),
-                "admin": ("🛡️", "Admin Login", [u for u in st.session_state.users if st.session_state.users[u].role == ROLE_ADMIN and u == "admin"]),
-            }
-            if "demo_cycle" not in st.session_state:
-                st.session_state.demo_cycle = {"student": 0, "teacher": 0, "admin": 0}
-            dcols = st.columns(3)
-            for dcol, (gkey, (icon, label, unames)) in zip(dcols, demo_groups.items()):
-                with dcol:
-                    if not unames:
-                        continue
-                    idx = st.session_state.demo_cycle.get(gkey, 0) % len(unames)
-                    acct = st.session_state.users[unames[idx]]
-                    if st.button(f"{icon} {label}", key=f"demo_btn_{gkey}", use_container_width=True):
-                        st.session_state.demo_cycle[gkey] = idx + 1
-                        _login_as(acct)
-                        st.rerun()
-                    detail = (
-                        f"{acct.teaching_subject} &bull; {acct.grade_level}"
-                        if acct.role == ROLE_TEACHER
-                        else acct.grade_level
-                    )
-                    st.markdown(
-                        f"<div class='demo-subcard'>"
-                        f"Next: <strong>{html.escape(acct.full_name)}</strong><br>"
-                        f"{detail} &bull; {idx + 1}/{len(unames)}"
-                        f"</div>",
-                        unsafe_allow_html=True,
-                    )
-
             with st.expander("📧 Forgot Password? Reset via Email"):
                 secret_resend_key = ""
                 try:
