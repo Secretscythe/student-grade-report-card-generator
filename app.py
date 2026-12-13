@@ -99,18 +99,142 @@ CUSTOM_CSS = """
 
   .stApp {
     background-color: #f0f2f5;
-    background-image: none;
+    background-image:
+      radial-gradient(rgba(15, 23, 42, 0.055) 1px, transparent 1px),
+      radial-gradient(at 6% 8%, rgba(24, 119, 242, 0.13) 0px, transparent 42%),
+      radial-gradient(at 94% 12%, rgba(225, 48, 108, 0.10) 0px, transparent 40%),
+      radial-gradient(at 86% 90%, rgba(131, 58, 180, 0.10) 0px, transparent 44%),
+      radial-gradient(at 12% 92%, rgba(252, 176, 69, 0.11) 0px, transparent 42%);
+    background-size: 24px 24px, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+    background-attachment: fixed;
   }
 
   [data-testid="stHeader"] {
-    background: rgba(255, 255, 255, 0.94) !important;
-    border-bottom: 1px solid #e4e6eb;
-    backdrop-filter: blur(10px);
+    background: rgba(255, 255, 255, 0.84) !important;
+    border-bottom: 1px solid rgba(228, 230, 235, 0.9);
+    backdrop-filter: blur(12px);
   }
 
   [data-testid="stSidebar"] {
-    background: #ffffff !important;
+    background: rgba(255, 255, 255, 0.96) !important;
     border-right: 1px solid #e4e6eb;
+  }
+
+  /* Page Section Header & Chat Partner Header */
+  .page-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e4e6eb;
+  }
+  .page-section-title {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: #050505;
+    margin: 0;
+  }
+  .term-pill {
+    background: #e7f3ff;
+    color: #1877f2;
+    border-radius: 999px;
+    padding: 3px 11px;
+    font-size: 0.75rem;
+    font-weight: 700;
+  }
+  .dm-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: #f7f8fa;
+    border: 1px solid #e4e6eb;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+  }
+  .dm-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    padding: 2px;
+    background: linear-gradient(135deg, #1877f2 0%, #833ab4 55%, #ee2a7b 100%);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dm-avatar-inner {
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 0.82rem;
+    color: #1877f2;
+  }
+  .dm-status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    margin-right: 5px;
+  }
+  .transcript-banner {
+    background: linear-gradient(135deg, #1877f2 0%, #6366f1 55%, #833ab4 100%);
+    color: #ffffff;
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .transcript-banner-title {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-size: 1.25rem;
+    font-weight: 800;
+    margin: 0;
+    color: #ffffff;
+  }
+  .transcript-banner-sub {
+    font-size: 0.83rem;
+    color: rgba(255, 255, 255, 0.9);
+    margin: 4px 0 0 0;
+  }
+  .transcript-standing-pill {
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.35);
+    color: #ffffff;
+    padding: 5px 13px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    backdrop-filter: blur(6px);
+  }
+  .att-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .att-pill {
+    background: #f0f2f5;
+    border: 1px solid #e4e6eb;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #374151;
   }
 
   .block-container {
@@ -316,11 +440,12 @@ CUSTOM_CSS = """
 
   /* Facebook / Instagram Feed Post Card */
   [data-testid="stVerticalBlockBorderWrapper"] {
-    background: #ffffff;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(8px);
     border-radius: 14px !important;
-    border: 1px solid #e4e6eb !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08) !important;
-    padding: 16px 18px !important;
+    border: 1px solid rgba(228, 230, 235, 0.95) !important;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+    padding: 18px 20px !important;
   }
 
   /* Facebook / Instagram Rounded Inputs */
@@ -1428,14 +1553,11 @@ def _render_report_card_html(
     today_str: str,
     attendance: dict[str, int] | None = None,
 ) -> str:
-    """Build a clean, simple report card HTML block."""
+    """Build a polished report card HTML block with gradient banner and standing badges."""
     status_color = "#166534" if summary.passed else "#991b1b"
+    standing_label = get_honor_standing(summary.gpa, summary.passed)
+    overall_bg, overall_fg, _ = get_grade_tier_colors(summary.overall_letter_grade)
     att = attendance or {"present": 0, "absent": 0, "tardy": 0}
-    att_line = (
-        f" &bull; Attendance: <strong>{int(att.get('present', 0))} Present</strong>, "
-        f"<strong>{int(att.get('absent', 0))} Absent</strong>, "
-        f"<strong>{int(att.get('tardy', 0))} Tardy</strong>"
-    )
 
     rows = []
     for subj in summary.subjects:
@@ -1452,23 +1574,30 @@ def _render_report_card_html(
         )
 
     return (
-        f"<div class='simple-header'>"
-        f"<p class='simple-title'>🎓 {html.escape(summary.school_name)} — Transcript</p>"
-        f"<p class='simple-meta'>"
-        f"Student: <strong>{html.escape(summary.student_name)}</strong> &bull; "
-        f"ID: <strong>{html.escape(summary.student_id)}</strong> &bull; "
-        f"{html.escape(summary.grade_level)} &bull; {html.escape(today_str)}"
-        f"{att_line}"
+        f"<div class='transcript-banner'>"
+        f"<div>"
+        f"<p class='transcript-banner-title'>{html.escape(summary.school_name)} &mdash; Official Transcript</p>"
+        f"<p class='transcript-banner-sub'>"
+        f"Student: <strong>{html.escape(summary.student_name)}</strong> &middot; "
+        f"ID: <strong>{html.escape(summary.student_id)}</strong> &middot; "
+        f"{html.escape(summary.grade_level)} &middot; Issued {html.escape(today_str)}"
         f"</p>"
+        f"</div>"
+        f"<span class='transcript-standing-pill'>{html.escape(standing_label)}</span>"
+        f"</div>"
+        f"<div class='att-pills'>"
+        f"<span class='att-pill'>Present: {int(att.get('present', 0))} days</span>"
+        f"<span class='att-pill'>Absent: {int(att.get('absent', 0))} days</span>"
+        f"<span class='att-pill'>Tardy: {int(att.get('tardy', 0))} days</span>"
         f"</div>"
         f"<div class='kpi-grid'>"
         f"<div class='kpi-card'>"
         f"<div class='kpi-label'>Percent Grade</div>"
         f"<div class='kpi-value'>{summary.overall_percentage:.2f}%</div>"
         f"</div>"
-        f"<div class='kpi-card'>"
+        f"<div class='kpi-card' style='background:{overall_bg};'>"
         f"<div class='kpi-label'>Letter Grade</div>"
-        f"<div class='kpi-value'>{html.escape(summary.overall_letter_grade)}</div>"
+        f"<div class='kpi-value' style='color:{overall_fg};'>{html.escape(summary.overall_letter_grade)}</div>"
         f"</div>"
         f"<div class='kpi-card'>"
         f"<div class='kpi-label'>GPA (4.0)</div>"
@@ -1976,7 +2105,21 @@ def main() -> None:
     # =========================================================================
     if is_admin and st.session_state.active_page == "teachers":
         with _card_container():
-            st.markdown("**👩‍🏫 Administrator — Teacher Grading Progress**")
+            t_count = sum(1 for u in st.session_state.users.values() if u.role == ROLE_TEACHER)
+            s_count = len(st.session_state.roster)
+            u_count = len(st.session_state.users)
+            st.markdown(
+                f"<div class='page-section-head'>"
+                f"<p class='page-section-title'>Teacher Grading Progress</p>"
+                f"<span class='term-pill'>{html.escape(term)}</span>"
+                f"</div>"
+                f"<div class='kpi-grid' style='grid-template-columns: repeat(3, minmax(0, 1fr));'>"
+                f"<div class='kpi-card'><div class='kpi-label'>Teachers</div><div class='kpi-value'>{t_count}</div></div>"
+                f"<div class='kpi-card'><div class='kpi-label'>Enrolled Students</div><div class='kpi-value'>{s_count}</div></div>"
+                f"<div class='kpi-card'><div class='kpi-label'>Total Accounts</div><div class='kpi-value'>{u_count}</div></div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
             st.markdown(
                 _render_teacher_progress_html(
                     st.session_state.users,
@@ -2018,6 +2161,18 @@ def main() -> None:
     if is_admin and st.session_state.active_page == "queries":
         with _card_container():
             st.markdown("### Administrator Reports & Grade Queries")
+            all_schools_snap = {
+                str(rec.get("school_name", DEFAULT_SCHOOL)).strip()
+                for rec in st.session_state.roster.values()
+            }
+            st.markdown(
+                f"<div class='kpi-grid' style='grid-template-columns: repeat(3, minmax(0, 1fr));'>"
+                f"<div class='kpi-card'><div class='kpi-label'>Enrolled Students</div><div class='kpi-value'>{len(st.session_state.roster)}</div></div>"
+                f"<div class='kpi-card'><div class='kpi-label'>Schools Tracked</div><div class='kpi-value'>{len(all_schools_snap)}</div></div>"
+                f"<div class='kpi-card'><div class='kpi-label'>Passing Cutoff</div><div class='kpi-value'>{passing_percentage}%</div></div>"
+                f"</div>",
+                unsafe_allow_html=True,
+            )
 
             if not st.session_state.roster:
                 st.warning("No students are currently registered in the school roster.")
@@ -2512,18 +2667,20 @@ def main() -> None:
                     t_letter, _ = get_letter_grade_and_gpa(
                         t_pct, passing_percentage=float(passing_percentage), scale=scale
                     )
-                    st.markdown(
-                        f"<div class='info-strip'>Chatting with <strong>{html.escape(student_name)}</strong> "
-                        f"about <strong>{html.escape(t_subj)}</strong> &bull; Current Class Grade: "
-                        f"<strong>{t_pct:.1f}% ({html.escape(t_letter)})</strong></div>",
-                        unsafe_allow_html=True,
-                    )
+                    t_grade_txt = f"Current Grade: <strong>{t_pct:.1f}% ({html.escape(t_letter)})</strong>"
                 else:
-                    st.markdown(
-                        f"<div class='info-strip'>Chatting with <strong>{html.escape(student_name)}</strong> "
-                        f"about <strong>{html.escape(t_subj)}</strong> (No grade posted yet)</div>",
-                        unsafe_allow_html=True,
-                    )
+                    t_grade_txt = "No grade posted yet"
+                s_parts = [p for p in student_name.strip().split() if p]
+                s_init = (s_parts[0][0] + s_parts[-1][0]).upper() if len(s_parts) >= 2 else (student_name.strip()[:2].upper() or "ST")
+                st.markdown(
+                    f"<div class='dm-header'>"
+                    f"<div class='dm-avatar'><div class='dm-avatar-inner'>{html.escape(s_init)}</div></div>"
+                    f"<div>"
+                    f"<div style='font-weight:700;color:#050505;font-size:0.95rem;'>{html.escape(student_name)}</div>"
+                    f"<div style='font-size:0.8rem;color:#65676b;'><span class='dm-status-dot'></span>{html.escape(t_subj)} &middot; {t_grade_txt}</div>"
+                    f"</div></div>",
+                    unsafe_allow_html=True,
+                )
 
                 thread = get_conversation_messages(
                     st.session_state.messages,
@@ -2633,9 +2790,15 @@ def main() -> None:
                         t_uname = "admin"
                         t_name = "Academic Office"
                     else:
+                        t_parts = [p for p in assigned_teacher.full_name.strip().split() if p]
+                        t_init = (t_parts[0][0] + t_parts[-1][0]).upper() if len(t_parts) >= 2 else (assigned_teacher.full_name.strip()[:2].upper() or "TC")
                         st.markdown(
-                            f"<div class='info-strip'>👩‍🏫 Teacher: <strong>{html.escape(assigned_teacher.full_name)}</strong> "
-                            f"({html.escape(chosen_msg_subj)}){grade_blurb}</div>",
+                            f"<div class='dm-header'>"
+                            f"<div class='dm-avatar'><div class='dm-avatar-inner'>{html.escape(t_init)}</div></div>"
+                            f"<div>"
+                            f"<div style='font-weight:700;color:#050505;font-size:0.95rem;'>{html.escape(assigned_teacher.full_name)}</div>"
+                            f"<div style='font-size:0.8rem;color:#65676b;'><span class='dm-status-dot'></span>{html.escape(chosen_msg_subj)}{grade_blurb}</div>"
+                            f"</div></div>",
                             unsafe_allow_html=True,
                         )
                         t_uname = assigned_teacher.username
@@ -2793,6 +2956,52 @@ def main() -> None:
                     f"<strong>{html.escape(str(dropped_assign_info['subject']))}</strong> "
                     f"(<em>{html.escape(str(dropped_assign_info['title']))}</em> — {float(dropped_assign_info['score']):g}/100). "
                     f"Class average: <strong>{float(dropped_assign_info['old_avg']):.1f}% → {float(dropped_assign_info['new_avg']):.1f}%</strong>."
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+
+            # Live Academic Overview KPI Strip on Grades Page
+            section_heading = f"{current_user.teaching_subject} Gradebook" if is_teacher else "Academic Overview"
+            active_vis_graded = [
+                r for r in visible_subjects
+                if not _is_ungraded(r) and (dropped_id is None or int(r["id"]) != dropped_id)
+            ]
+            if active_vis_graded:
+                tot_m = sum(float(r["marks"]) for r in active_vis_graded)
+                tot_max = sum(_safe_max_marks(r) for r in active_vis_graded)
+                ov_pct = round((tot_m / tot_max) * 100.0, 1) if tot_max > 0 else 0.0
+                ov_ltr, _ = get_letter_grade_and_gpa(
+                    ov_pct, passing_percentage=float(passing_percentage), scale=scale
+                )
+                ov_bg, ov_fg, _ = get_grade_tier_colors(ov_ltr)
+                pass_cnt = sum(
+                    1
+                    for r in active_vis_graded
+                    if (float(r["marks"]) / _safe_max_marks(r)) * 100.0 >= float(passing_percentage)
+                )
+                ov_pass = ov_pct >= float(passing_percentage) and (
+                    not require_all_subjects_pass or pass_cnt == len(active_vis_graded)
+                )
+                st_clr = "#166534" if ov_pass else "#991b1b"
+                st_lbl = "PASS" if ov_pass else "FAIL"
+                st.markdown(
+                    f"<div class='page-section-head'>"
+                    f"<p class='page-section-title'>{html.escape(section_heading)}</p>"
+                    f"<span class='term-pill'>{html.escape(term)}</span>"
+                    f"</div>"
+                    f"<div class='kpi-grid'>"
+                    f"<div class='kpi-card'><div class='kpi-label'>Average</div><div class='kpi-value'>{ov_pct:.1f}%</div></div>"
+                    f"<div class='kpi-card' style='background:{ov_bg};'><div class='kpi-label'>Grade</div><div class='kpi-value' style='color:{ov_fg};'>{html.escape(ov_ltr)}</div></div>"
+                    f"<div class='kpi-card'><div class='kpi-label'>Passing</div><div class='kpi-value'>{pass_cnt}/{len(active_vis_graded)}</div></div>"
+                    f"<div class='kpi-card'><div class='kpi-label'>Standing</div><div class='kpi-value' style='color:{st_clr};'>{st_lbl}</div></div>"
+                    f"</div>",
+                    unsafe_allow_html=True,
+                )
+            else:
+                st.markdown(
+                    f"<div class='page-section-head'>"
+                    f"<p class='page-section-title'>{html.escape(section_heading)}</p>"
+                    f"<span class='term-pill'>{html.escape(term)}</span>"
                     f"</div>",
                     unsafe_allow_html=True,
                 )
